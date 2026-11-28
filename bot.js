@@ -26,7 +26,7 @@ async function startTelegram() {
                             const command = commands.get(cmd);
                             if (command) {
                                 const reply = async (msg) => {
-                                    await fetch(`${TG_API}/sendMessage`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ chat_id: chatId, text: msg, parse_mode: 'Markdown' }) });
+                                    await fetch(`${TG_API}/sendMessage`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ chat_id: chatId, text: msg,  }) });
                                 };
                                 try { await command.fn(reply, args); } catch(e) { await reply('❌ Error: ' + e.message); }
                             }

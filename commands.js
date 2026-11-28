@@ -4,7 +4,6 @@ const crypto = require('crypto');
 const commands = new Map();
 const register = (name, category, fn) => commands.set(name, { fn, category });
 
-// --- CLEAN MENU COMMAND ---
 register('menu', 'Core', async (r) => {
     const categories = {};
     for (const [name, data] of commands.entries()) {
@@ -73,10 +72,10 @@ Object.entries(vpnConfigs).forEach(([net, config]) => {
 register('free', 'VPN', async (r) => {
     await r('⏳ Fetching live V2Ray servers...');
     try {
-        const res = await fetch('https://raw.githubusercontent.com/barry-far/V2ray-Config/main/All_Configs_Sub.txt');
-        const lines = (await res.text()).split('\n').filter(l => l.startsWith('vless://'));
+        const res = await fetch('https://raw.githubusercontent.com/Epodonios/v2ray-configs/main/All_Configs_Sub.txt');
+        const lines = (await res.text()).split('\n').filter(l => l.startsWith('vless://') || l.startsWith('vmess://'));
         const selected = lines.sort(() => 0.5 - Math.random()).slice(0, 3);
-        r(`📋 *Copy and import into NapsternetV:*\n\n` + selected.map(l => `\`\`\`\n${l}\n\`\`\``).join('\n\n'));
+        r(`📋 *Copy one link and Import to NapsternetV from Clipboard:*\n\n` + selected.map(l => `\`\`\`\n${l}\n\`\`\``).join('\n\n'));
     } catch(e) { r('❌ Failed to fetch links.'); }
 });
 
