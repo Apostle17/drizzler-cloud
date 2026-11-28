@@ -4,28 +4,34 @@ const crypto = require('crypto');
 const commands = new Map();
 const register = (name, category, fn) => commands.set(name, { fn, category });
 
+// --- CLEAN MENU COMMAND ---
 register('menu', 'Core', async (r) => {
     const categories = {};
     for (const [name, data] of commands.entries()) {
         if (!categories[data.category]) categories[data.category] = [];
         categories[data.category].push(name);
     }
-    let text = `🤖 *DRIZZLER TECH OFFICIAL*\n📦 Total Commands: ${commands.size}\n\n`;
+    
+    let text = `🤖 DRIZZLER TECH OFFICIAL\n📦 Total Commands: ${commands.size}\n\n`;
+    
     for (const [cat, cmds] of Object.entries(categories)) {
-        text += `╭━〔 *${cat.toUpperCase()}* 〕━╮\n`;
-        if (cmds.length > 15) text += `┃ ` + cmds.slice(0, 15).join(', ') + `\n┃ ...and ${cmds.length - 15} more!\n`;
-        else text += `┃ ` + cmds.join(', ') + `\n`;
-        text += `╰━━━━━━━━━━━━━━━━━╯\n\n`;
+        text += `[ ${cat.toUpperCase()} ]\n`;
+        if (cmds.length > 10) {
+            text += cmds.slice(0, 10).join(', ') + `... +${cmds.length - 10} more\n\n`;
+        } else {
+            text += cmds.join(', ') + '\n\n';
+        }
     }
-    r(text + `📌 Type any command with a dot (e.g., .ping)`);
+    text += `📌 Type any command with a dot (e.g., .ping)`;
+    r(text);
 });
 
-register('ping', 'Core', async (r) => r('🏓 Pong! Cloud Bot is online.'));
+register('ping', 'Core', async (r) => r('🏓 Pong! Bot is online.'));
 register('alive', 'Core', async (r) => r('✅ DRIZZLER CLOUD is ONLINE'));
 
 register('nmap', 'Hacking', async (r, args) => {
     if (!args[0]) return r('Usage: .nmap <target>');
-    r(`🛰️ Scanning ${args[0]}... (Cloud servers might block this)`);
+    r(`🛰️ Scanning ${args[0]}...`);
     exec(`nmap -T4 ${args[0]}`, { timeout: 120000 }, (err, stdout) => {
         r(`\`\`\`\n${(stdout || err.message).slice(0, 3000)}\n\`\`\``);
     });
