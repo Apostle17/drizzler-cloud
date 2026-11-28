@@ -1,0 +1,88 @@
+const { commands } = require('./commands');
+const { default: makeWASocket, useMultiFileAuthState, DisconnectReason, fetchLatestWaWebVersion } = require('@whiskeysockets/baileys');
+const pino = require('pino');
+
+const TG_TOKEN = '9000000396:AAHEv4r81GWx4dT0yympxvY59IwRMRLqJGg'; 
+const TG_API = `https://api.telegram.org/bot${TG_TOKEN}`;
+const WA_NUMBER = process.argv[2] || '258878500097';
+
+async function startTelegram() {
+    console.log('📱 Starting Telegram Bot...');
+    let lastUpdateId = 0;
+    while (true) {
+        try {
+            const res = await fetch(`${TG_API}/getUpdates?offset=${lastUpdateId + 1}&timeout=30`);
+            const data = await res.json();
+            if (data.ok && data.result.length > 0) {
+                for (const update of data.result) {
+                    lastUpdateId = update.update_id;
+                    if (update.message && update.message.text) {
+                        const text = update.message.text;
+                        const chatId = update.message.chat.id;
+                        if (text.startsWith('.')) {
+                            const args = text.slice(1).trim().split(/\s+/);
+                            const cmd = args.shift().toLowerCase();
+                            const command = commands.get(cmd);
+                            if (command) {
+                                const reply = async (msg) => {
+                                    await fetch(`${TG_API}/sendMessage`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ chat_id: chatId, text: msg, parse_mode: 'Markdown' }) });
+                                };
+                                try { await command.fn(reply, args); } catch(e) { await reply('❌ Error: ' + e.message); }
+                            }
+                        }
+                    }
+                }
+            }
+        } catch (e) { await new Promise(r => setTimeout(r, 2000)); }
+        await new Promise(r => setTimeout(r, 500));
+    }
+}
+
+async function startWhatsApp() {
+    console.log('🟢 Starting WhatsApp Bot...');
+    const { state, saveCreds } = await useMultiFileAuthState('auth_info');
+    const { version } = await fetchLatestWaWebVersion();
+    
+    const sock = makeWASocket({
+        version, auth: state, logger: pino({ level: 'silent' }),
+        browser: ['Chrome (Linux)', '', ''],
+        printQRInTerminal: false,
+    });
+
+    sock.ev.on('creds.update', saveCreds);
+    let codeSent = false;
+
+    sock.ev.on('connection.update', async ({ connection, qr, lastDisconnect }) => {
+        if (qr && !sock.authState.creds.registered && !codeSent) {
+            codeSent = true;
+            try {
+                const code = await sock.requestPairingCode(WA_NUMBER);
+                console.log(`\n🔑 WHATSAPP PAIRING CODE: ${code}\n`);
+            } catch(e) { console.log(`ERROR:${e.message}`); }
+        }
+        if (connection === 'open') { console.log('✅ WHATSAPP CONNECTED!'); }
+        if (connection === 'close') {
+            const code = lastDisconnect?.error?.output?.statusCode;
+            if (code !== DisconnectReason.loggedOut) startWhatsApp();
+        }
+    });
+
+    sock.ev.on('messages.upsert', async ({ messages, type }) => {
+        if (type !== 'notify') return;
+        const msg = messages[0];
+        if (!msg.message || msg.key.fromMe) return;
+        const text = msg.message.conversation || msg.message.extendedTextMessage?.text || '';
+        if (!text.startsWith('.')) return;
+        const args = text.slice(1).trim().split(/\s+/);
+        const cmd = args.shift().toLowerCase();
+        const command = commands.get(cmd);
+        const jid = msg.key.remoteJid;
+        if (command) {
+            const reply = (t) => sock.sendMessage(jid, { text: t });
+            try { await command.fn(reply, args); } catch(e) { reply('❌ Error'); }
+        }
+    });
+}
+
+startTelegram();
+startWhatsApp();
