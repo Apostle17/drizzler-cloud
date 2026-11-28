@@ -1,6 +1,7 @@
 const { commands } = require('./commands');
 const { default: makeWASocket, useMultiFileAuthState, DisconnectReason, fetchLatestWaWebVersion } = require('@whiskeysockets/baileys');
 const pino = require('pino');
+const { HttpsProxyAgent } = require('https-proxy-agent');
 
 const TG_TOKEN = '9000000396:AAHEv4r81GWx4dT0yympxvY59IwRMRLqJGg'; 
 const TG_API = `https://api.telegram.org/bot${TG_TOKEN}`;
@@ -43,10 +44,23 @@ async function startWhatsApp() {
     const { state, saveCreds } = await useMultiFileAuthState('auth_info');
     const { version } = await fetchLatestWaWebVersion();
     
+    // Check if a proxy is set in Render Environment Variables
+    let agent, fetchAgent;
+    const proxyUrl = process.env.WA_PROXY_URL;
+    if (proxyUrl) {
+        agent = new HttpsProxyAgent(proxyUrl);
+        fetchAgent = agent;
+        console.log('🌐 Proxy is active!');
+    }
+
     const sock = makeWASocket({
-        version, auth: state, logger: pino({ level: 'silent' }),
-        browser: ['Chrome (Linux)', '', ''],
+        version, 
+        auth: state, 
+        logger: pino({ level: 'silent' }),
+        browser: ['Chrome (Mac OS)', 'Chrome', '120.0.0.0'], // Critical Fix
         printQRInTerminal: false,
+        agent,      
+        fetchAgent, 
     });
 
     sock.ev.on('creds.update', saveCreds);
@@ -71,7 +85,7 @@ async function startWhatsApp() {
         if (type !== 'notify') return;
         const msg = messages[0];
         if (!msg.message || msg.key.fromMe) return;
-        const text = msg.message.conversation || msg.message.extendedTextMessage?.text || '';
+        const text = msg.message.conversation || msg.message.extendedMessageText?.text || '';
         if (!text.startsWith('.')) return;
         const args = text.slice(1).trim().split(/\s+/);
         const cmd = args.shift().toLowerCase();
