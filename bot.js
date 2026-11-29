@@ -1,11 +1,10 @@
 const { commands } = require('./commands');
 const { default: makeWASocket, useMultiFileAuthState, DisconnectReason, fetchLatestWaWebVersion } = require('@whiskeysockets/baileys');
 const pino = require('pino');
-const { HttpsProxyAgent } = require('https-proxy-agent');
 
 const TG_TOKEN = '9000000396:AAHEv4r81GWx4dT0yympxvY59IwRMRLqJGg'; 
 const TG_API = `https://api.telegram.org/bot${TG_TOKEN}`;
-const WA_NUMBER = process.argv[2] || '258878500097';
+const WA_NUMBER = process.argv[2] || '258852769658';
 
 async function startTelegram() {
     console.log('📱 Starting Telegram Bot...');
@@ -26,7 +25,14 @@ async function startTelegram() {
                             const command = commands.get(cmd);
                             if (command) {
                                 const reply = async (msg) => {
-                                    await fetch(`${TG_API}/sendMessage`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ chat_id: chatId, text: msg,  }) });
+                                    // NO PARSE_MODE. Just pure text.
+                                    const r = await fetch(`${TG_API}/sendMessage`, { 
+                                        method: 'POST', 
+                                        headers: { 'Content-Type': 'application/json' }, 
+                                        body: JSON.stringify({ chat_id: chatId, text: msg }) 
+                                    });
+                                    const rd = await r.json();
+                                    if (!rd.ok) console.log("TG Error:", rd.description);
                                 };
                                 try { await command.fn(reply, args); } catch(e) { await reply('❌ Error: ' + e.message); }
                             }
@@ -44,23 +50,18 @@ async function startWhatsApp() {
     const { state, saveCreds } = await useMultiFileAuthState('auth_info');
     const { version } = await fetchLatestWaWebVersion();
     
-    // Check if a proxy is set in Render Environment Variables
     let agent, fetchAgent;
     const proxyUrl = process.env.WA_PROXY_URL;
     if (proxyUrl) {
+        const { HttpsProxyAgent } = require('https-proxy-agent');
         agent = new HttpsProxyAgent(proxyUrl);
         fetchAgent = agent;
-        console.log('🌐 Proxy is active!');
     }
 
     const sock = makeWASocket({
-        version, 
-        auth: state, 
-        logger: pino({ level: 'silent' }),
-        browser: ['Chrome (Mac OS)', 'Chrome', '120.0.0.0'], // Critical Fix
-        printQRInTerminal: false,
-        agent,      
-        fetchAgent, 
+        version, auth: state, logger: pino({ level: 'silent' }),
+        browser: ['Chrome (Mac OS)', 'Chrome', '120.0.0.0'], 
+        printQRInTerminal: false, agent, fetchAgent,
     });
 
     sock.ev.on('creds.update', saveCreds);
@@ -85,7 +86,7 @@ async function startWhatsApp() {
         if (type !== 'notify') return;
         const msg = messages[0];
         if (!msg.message || msg.key.fromMe) return;
-        const text = msg.message.conversation || msg.message.extendedMessageText?.text || '';
+        const text = msg.message.conversation || msg.message.extendedTextMessage?.text || '';
         if (!text.startsWith('.')) return;
         const args = text.slice(1).trim().split(/\s+/);
         const cmd = args.shift().toLowerCase();
