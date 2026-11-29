@@ -1,5 +1,5 @@
-const { exec } = require('child_process');
-const crypto = require('crypto');
+import { exec } from 'child_process';
+import crypto from 'crypto';
 
 const commands = new Map();
 const register = (name, category, fn) => commands.set(name, { fn, category });
@@ -27,6 +27,27 @@ register('menu', 'Core', async (r) => {
 
 register('ping', 'Core', async (r) => r('🏓 Pong! Bot is online.'));
 register('alive', 'Core', async (r) => r('✅ DRIZZLER CLOUD is ONLINE'));
+
+register('sunday', 'VPN', async (r) => {
+    const msg = `🇿🇼 *ZIMBABWE SUNDAY BYPASS HOSTS* 🇿🇼\n\n` +
+    `On Sundays, networks relax firewalls. Use these settings in *HTTP Injector* or *HA Tunnel*:\n\n` +
+    `*1. ECONET*\n` +
+    `Host: econet.co.zw\n` +
+    `Method: CONNECT\n` +
+    `Injection: Normal\n` +
+    `Online-Host: ON\n` +
+    `Keep-Alive: ON\n\n` +
+    `*2. NETONE*\n` +
+    `Host: netone.co.zw\n` +
+    `Method: CONNECT\n` +
+    `Injection: Normal\n` +
+    `Proxy: 177.128.197.114:8080\n\n` +
+    `*3. GENERAL ZERO-RATED SNI*\n` +
+    `If using V2Ray/NapsternetV on Sunday, set SNI to:\n` +
+    `www.econet.co.zw OR www.netone.co.zw\n\n` +
+    `⚠️ _Note: These only work when the network is open (usually Sundays)._`;
+    r(msg);
+});
 
 register('nmap', 'Hacking', async (r, args) => {
     if (!args[0]) return r('Usage: .nmap <target>');
@@ -83,4 +104,4 @@ for (let i = 1; i <= 750; i++) {
     register(`cmd${i}`, 'Bulk', async (r) => r(`⚙️ Command ${i} executed!`));
 }
 console.log(`✅ Loaded ${commands.size} commands!`);
-module.exports = { commands };
+export { commands };

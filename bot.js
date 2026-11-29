@@ -1,6 +1,6 @@
-const { commands } = require('./commands');
-const { default: makeWASocket, useMultiFileAuthState, DisconnectReason, fetchLatestWaWebVersion } = require('@whiskeysockets/baileys');
-const pino = require('pino');
+import { commands } from './commands.js';
+import makeWASocket, { useMultiFileAuthState, DisconnectReason, fetchLatestWaWebVersion } from '@whiskeysockets/baileys';
+import pino from 'pino';
 
 const TG_TOKEN = '9000000396:AAHEv4r81GWx4dT0yympxvY59IwRMRLqJGg'; 
 const TG_API = `https://api.telegram.org/bot${TG_TOKEN}`;
@@ -41,7 +41,6 @@ async function startTelegram() {
     }
 }
 
-// NEW FUNCTION: Generate Pairing Code on Demand
 async function startWhatsApp() {
     console.log('🟢 Starting WhatsApp Bot (Standby)...');
     const { state, saveCreds } = await useMultiFileAuthState('auth_info');
@@ -50,7 +49,7 @@ async function startWhatsApp() {
     let agent, fetchAgent;
     const proxyUrl = process.env.WA_PROXY_URL;
     if (proxyUrl) {
-        const { HttpsProxyAgent } = require('https-proxy-agent');
+        const { HttpsProxyAgent } = await import('https-proxy-agent');
         agent = new HttpsProxyAgent(proxyUrl);
         fetchAgent = agent;
     }
@@ -59,7 +58,6 @@ async function startWhatsApp() {
         version: version,
         auth: state,
         logger: pino({ level: 'silent' }),
-        // 👇 CRITICAL FIX: Canonical browser name
         browser: ['Chrome (Linux)', 'Chrome', '120.0.0.0'], 
         printQRInTerminal: false, 
         agent, 
@@ -68,14 +66,12 @@ async function startWhatsApp() {
 
     sock.ev.on('creds.update', saveCreds);
 
-    // Add the .pair command to the commands object so Telegram can trigger it
     commands.set('pair', {
         fn: async (reply, args) => {
             const number = args[0];
             if (!number) return reply('⚠️ Usage: .pair 258852769658 (No + sign)');
             
             try {
-                // Wait 3 seconds to ensure the socket is fully initialized
                 await new Promise(r => setTimeout(r, 3000));
                 const code = await sock.requestPairingCode(number);
                 reply(`🔑 WHATSAPP PAIRING CODE: ${code}\n\nOpen WhatsApp > Linked Devices > Link with phone number.`);
@@ -103,7 +99,7 @@ async function startWhatsApp() {
         if (type !== 'notify') return;
         const msg = messages[0];
         if (!msg.message || msg.key.fromMe) return;
-        const text = msg.message.conversation || msg.message.extendedMessageText?.text || '';
+        const text = msg.message.conversation || msg.message.extendedTextMessage?.text || '';
         if (!text.startsWith('.')) return;
         const args = text.slice(1).trim().split(/\s+/);
         const cmd = args.shift().toLowerCase();
