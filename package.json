@@ -6,7 +6,7 @@
     "start": "node bot.js"
   },
   "dependencies": {
-    "@whiskeysockets/baileys": "6.7.24",
+    "@whiskeysockets/baileys": "mtAlves/Baileys#fix/pairing-code",
     "pino": "^9.0.0",
     "https-proxy-agent": "^7.0.5",
     "socks-proxy-agent": "^8.0.5"

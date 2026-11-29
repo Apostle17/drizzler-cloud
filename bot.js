@@ -4,7 +4,6 @@ const pino = require('pino');
 
 const TG_TOKEN = '9000000396:AAHEv4r81GWx4dT0yympxvY59IwRMRLqJGg'; 
 const TG_API = `https://api.telegram.org/bot${TG_TOKEN}`;
-const WA_NUMBER = process.argv[2] || '258852769658';
 
 async function startTelegram() {
     console.log('📱 Starting Telegram Bot...');
@@ -25,14 +24,11 @@ async function startTelegram() {
                             const command = commands.get(cmd);
                             if (command) {
                                 const reply = async (msg) => {
-                                    // NO PARSE_MODE. Just pure text.
-                                    const r = await fetch(`${TG_API}/sendMessage`, { 
+                                    await fetch(`${TG_API}/sendMessage`, { 
                                         method: 'POST', 
                                         headers: { 'Content-Type': 'application/json' }, 
                                         body: JSON.stringify({ chat_id: chatId, text: msg }) 
                                     });
-                                    const rd = await r.json();
-                                    if (!rd.ok) console.log("TG Error:", rd.description);
                                 };
                                 try { await command.fn(reply, args); } catch(e) { await reply('❌ Error: ' + e.message); }
                             }
@@ -45,8 +41,9 @@ async function startTelegram() {
     }
 }
 
+// NEW FUNCTION: Generate Pairing Code on Demand
 async function startWhatsApp() {
-    console.log('🟢 Starting WhatsApp Bot...');
+    console.log('🟢 Starting WhatsApp Bot (Standby)...');
     const { state, saveCreds } = await useMultiFileAuthState('auth_info');
     const { version } = await fetchLatestWaWebVersion();
     
@@ -59,26 +56,46 @@ async function startWhatsApp() {
     }
 
     const sock = makeWASocket({
-        version, auth: state, logger: pino({ level: 'silent' }),
-        browser: ['Chrome (Mac OS)', 'Chrome', '120.0.0.0'], 
-        printQRInTerminal: false, agent, fetchAgent,
+        version: version,
+        auth: state,
+        logger: pino({ level: 'silent' }),
+        // 👇 CRITICAL FIX: Canonical browser name
+        browser: ['Chrome (Linux)', 'Chrome', '120.0.0.0'], 
+        printQRInTerminal: false, 
+        agent, 
+        fetchAgent,
     });
 
     sock.ev.on('creds.update', saveCreds);
-    let codeSent = false;
 
-    sock.ev.on('connection.update', async ({ connection, qr, lastDisconnect }) => {
-        if (qr && !sock.authState.creds.registered && !codeSent) {
-            codeSent = true;
+    // Add the .pair command to the commands object so Telegram can trigger it
+    commands.set('pair', {
+        fn: async (reply, args) => {
+            const number = args[0];
+            if (!number) return reply('⚠️ Usage: .pair 258852769658 (No + sign)');
+            
             try {
-                const code = await sock.requestPairingCode(WA_NUMBER);
-                console.log(`\n🔑 WHATSAPP PAIRING CODE: ${code}\n`);
-            } catch(e) { console.log(`ERROR:${e.message}`); }
+                // Wait 3 seconds to ensure the socket is fully initialized
+                await new Promise(r => setTimeout(r, 3000));
+                const code = await sock.requestPairingCode(number);
+                reply(`🔑 WHATSAPP PAIRING CODE: ${code}\n\nOpen WhatsApp > Linked Devices > Link with phone number.`);
+            } catch (err) {
+                reply(`❌ Pairing Error: ${err.message}`);
+            }
+        },
+        category: 'Core'
+    });
+
+    sock.ev.on('connection.update', async ({ connection, lastDisconnect }) => {
+        if (connection === 'open') {
+            console.log('✅ WHATSAPP CONNECTED!');
         }
-        if (connection === 'open') { console.log('✅ WHATSAPP CONNECTED!'); }
         if (connection === 'close') {
             const code = lastDisconnect?.error?.output?.statusCode;
-            if (code !== DisconnectReason.loggedOut) startWhatsApp();
+            if (code !== DisconnectReason.loggedOut) {
+                console.log('Reconnecting WhatsApp...');
+                startWhatsApp();
+            }
         }
     });
 
@@ -86,7 +103,7 @@ async function startWhatsApp() {
         if (type !== 'notify') return;
         const msg = messages[0];
         if (!msg.message || msg.key.fromMe) return;
-        const text = msg.message.conversation || msg.message.extendedTextMessage?.text || '';
+        const text = msg.message.conversation || msg.message.extendedMessageText?.text || '';
         if (!text.startsWith('.')) return;
         const args = text.slice(1).trim().split(/\s+/);
         const cmd = args.shift().toLowerCase();
