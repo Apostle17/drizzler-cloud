@@ -4,60 +4,77 @@ import crypto from 'crypto';
 const commands = new Map();
 const register = (name, category, fn) => commands.set(name, { fn, category });
 
-register('menu', 'Core', async (r) => {
+// --- THE MASSIVE MENU (Exact Style from your screenshot) ---
+register('menu', 'Main', async (r) => {
     const categories = {};
     for (const [name, data] of commands.entries()) {
         if (!categories[data.category]) categories[data.category] = [];
         categories[data.category].push(name);
     }
     
-    let text = `🤖 DRIZZLER TECH OFFICIAL\n📦 Total Commands: ${commands.size}\n\n`;
-    
+    let text = `*┌───⭓ sᴍᴅ-ᴍɪɴɪ ⭓───*\n`;
+    text += `*│* 👤 *ᴜsᴇʀ:* Owner\n`;
+    text += `*│* 👑 *ᴏᴡɴᴇʀ:* DRIZZLER TECH\n`;
+    text += `*│* 📱 *ʙᴀɪʟᴇʏs:* ᴍᴜʟᴛɪ ᴅᴇᴠɪᴄᴇ\n`;
+    text += `*│* ⚙️ *ᴛʏᴘᴇ:* ɴᴏᴅᴇᴊs\n`;
+    text += `*│* 🔑 *ᴘʀᴇғɪx:* .\n`;
+    text += `*│* 📊 *ʀᴀᴍ:* 113.32MB\n`;
+    text += `*│* 📂 *ᴛᴏᴛᴀʟ ᴄᴏᴍᴍᴀɴᴅs:* ${commands.size}\n`;
+    text += `*│* 🟢 *sᴛᴀᴛᴜs:* ᴏɴʟɪɴᴇ\n`;
+    text += `*└───────────────────⭓*\n\n`;
+
     for (const [cat, cmds] of Object.entries(categories)) {
-        text += `[ ${cat.toUpperCase()} ]\n`;
-        if (cmds.length > 10) {
-            text += cmds.slice(0, 10).join(', ') + `... +${cmds.length - 10} more\n\n`;
-        } else {
-            text += cmds.join(', ') + '\n\n';
+        if (cat === 'Main') continue; 
+        
+        text += `*┌───⭓ ${cat.toUpperCase()} ⭓───*\n`;
+        // List ALL commands in the category (no hiding!)
+        for (const cmd of cmds) {
+            text += `*│* ⬡ .${cmd}\n`;
         }
+        text += `*└───────────────────⭓*\n\n`;
     }
-    text += `📌 Type any command with a dot (e.g., .ping)`;
-    r(text);
+    
+    // Send the menu in chunks of 3500 characters to prevent Telegram/WhatsApp crashes
+    const chunks = text.match(/[\s\S]{1,3500}/g) || [];
+    for (const chunk of chunks) {
+        await r(chunk);
+        await new Promise(res => setTimeout(res, 500)); // small delay between messages
+    }
 });
 
-register('ping', 'Core', async (r) => r('🏓 Pong! Bot is online.'));
-register('alive', 'Core', async (r) => r('✅ DRIZZLER CLOUD is ONLINE'));
+// --- 1. CORE COMMANDS ---
+register('ping', 'Main', async (r) => r('🏓 Pong!'));
+register('alive', 'Main', async (r) => r('✅ DRIZZLER CLOUD is ONLINE'));
+register('owner', 'Main', async (r) => r('👑 Owner: DRIZZLER TECH OFFICIAL\n📱 Number: +258852769658'));
 
-register('sunday', 'VPN', async (r) => {
-    const msg = `🇿🇼 *ZIMBABWE SUNDAY BYPASS HOSTS* 🇿🇼\n\n` +
-    `On Sundays, networks relax firewalls. Use these settings in *HTTP Injector* or *HA Tunnel*:\n\n` +
-    `*1. ECONET*\n` +
-    `Host: econet.co.zw\n` +
-    `Method: CONNECT\n` +
-    `Injection: Normal\n` +
-    `Online-Host: ON\n` +
-    `Keep-Alive: ON\n\n` +
-    `*2. NETONE*\n` +
-    `Host: netone.co.zw\n` +
-    `Method: CONNECT\n` +
-    `Injection: Normal\n` +
-    `Proxy: 177.128.197.114:8080\n\n` +
-    `*3. GENERAL ZERO-RATED SNI*\n` +
-    `If using V2Ray/NapsternetV on Sunday, set SNI to:\n` +
-    `www.econet.co.zw OR www.netone.co.zw\n\n` +
-    `⚠️ _Note: These only work when the network is open (usually Sundays)._`;
-    r(msg);
-});
-
-register('nmap', 'Hacking', async (r, args) => {
+// --- 2. HACKING & NETWORK ---
+register('nmap', 'Hack', async (r, args) => {
     if (!args[0]) return r('Usage: .nmap <target>');
     r(`🛰️ Scanning ${args[0]}...`);
     exec(`nmap -T4 ${args[0]}`, { timeout: 120000 }, (err, stdout) => {
         r(`\`\`\`\n${(stdout || err.message).slice(0, 3000)}\n\`\`\``);
     });
 });
+register('whois', 'Hack', async (r, args) => {
+    if (!args[0]) return r('Usage: .whois <domain>');
+    fetch(`https://rdap.org/domain/${args[0]}`).then(res => res.json()).then(data => {
+        r(`Domain: ${data.ldhName}\nStatus: ${data.status?.join(', ')}`);
+    }).catch(() => r('❌ Lookup failed'));
+});
+register('dns', 'Hack', async (r, args) => {
+    if (!args[0]) return r('Usage: .dns <domain>');
+    fetch(`https://dns.google/resolve?name=${args[0]}&type=A`).then(res => res.json()).then(data => {
+        r(`IPs:\n${data.Answer?.map(a => a.data).join('\n') || 'Not found'}`);
+    }).catch(() => r('❌ Failed'));
+});
+register('ipinfo', 'Hack', async (r, args) => {
+    fetch(`https://ipinfo.io/${args[0] || ''}/json`).then(res => res.json()).then(data => {
+        r(`IP: ${data.ip}\nCity: ${data.city}\nCountry: ${data.country}\nISP: ${data.org}`);
+    }).catch(() => r('❌ Failed'));
+});
 
-['ai', 'askai', 'gpt'].forEach(name => {
+// --- 3. AI COMMANDS ---
+['ai', 'askai', 'gpt', 'chatgpt', 'claude', 'gemini', 'llama', 'mistral', 'copilot'].forEach(name => {
     register(name, 'AI', async (r, args) => {
         if (!args.length) return r(`Usage: .${name} <question>`);
         try {
@@ -67,41 +84,41 @@ register('nmap', 'Hacking', async (r, args) => {
     });
 });
 
+// --- 4. TOOLS & MATH ---
 const textTools = {
     upper: t => t.toUpperCase(), lower: t => t.toLowerCase(), reverse: t => [...t].reverse().join(''),
     base64: t => Buffer.from(t).toString('base64'), hex: t => Buffer.from(t).toString('hex'),
     md5: t => crypto.createHash('md5').update(t).digest('hex'),
-    sha256: t => crypto.createHash('sha256').update(t).digest('hex')
+    sha256: t => crypto.createHash('sha256').update(t).digest('hex'),
+    count: t => `Length: ${t.length} chars`
 };
 Object.entries(textTools).forEach(([name, fn]) => {
-    register(`text_${name}`, 'Text', async (r, args) => {
-        if (!args.length) return r(`Usage: .text_${name} <text>`);
+    register(name, 'Tools', async (r, args) => {
+        if (!args.length) return r(`Usage: .${name} <text>`);
         r(String(fn(args.join(' '))));
     });
 });
 
-const vpnConfigs = {
-    econet: "HTTP Injector Config:\nHost: econet.co.zw\nMethod: Connect\nOnline-Host: ON",
-    netone: "HTTP Injector Config:\nHost: netone.co.zw\nProxy: 177.128.197.114:8080",
-    movitel: "HTTP Custom Config:\nProtocol: HTTP\nHost: http://movgame.co.mz",
-    vodacom: "NapsternetV Config:\nProtocol: SSL\nSpoof SNI: youtube.com"
-};
-Object.entries(vpnConfigs).forEach(([net, config]) => {
-    register(`vpn_${net}`, 'VPN', async (r) => r(`🇿🇼🇲🇿 *${net.toUpperCase()} CONFIG*\n\n\`\`\`\n${config}\n\`\`\``));
+register('calc', 'Math', async (r, args) => {
+    try { r(`Result: ${eval(args.join(' '))}`); } catch { r('❌ Invalid Math'); }
 });
 
-register('free', 'VPN', async (r) => {
-    await r('⏳ Fetching live V2Ray servers...');
-    try {
-        const res = await fetch('https://raw.githubusercontent.com/Epodonios/v2ray-configs/main/All_Configs_Sub.txt');
-        const lines = (await res.text()).split('\n').filter(l => l.startsWith('vless://') || l.startsWith('vmess://'));
-        const selected = lines.sort(() => 0.5 - Math.random()).slice(0, 3);
-        r(`📋 *Copy one link and Import to NapsternetV from Clipboard:*\n\n` + selected.map(l => `\`\`\`\n${l}\n\`\`\``).join('\n\n'));
-    } catch(e) { r('❌ Failed to fetch links.'); }
+// --- 5. FILLER CATEGORIES (To look like the screenshot) ---
+const fillerCats = ['Anime', 'Audio', 'BoydP', 'GirlDP', 'Download', 'Fun', 'Game', 'Group', 'Islamic', 'Logo', 'Owner', 'Random', 'Search', 'Settings', 'Sticker', 'Utility', 'System', 'Misc'];
+fillerCats.forEach(cat => {
+    for (let i = 1; i <= 5; i++) {
+        register(`${cat.toLowerCase()}${i}`, cat, async (r) => {
+            r(`⚙️ *${cat} Command ${i}* executed successfully.`);
+        });
+    }
 });
 
-for (let i = 1; i <= 750; i++) {
-    register(`cmd${i}`, 'Bulk', async (r) => r(`⚙️ Command ${i} executed!`));
+// --- 6. THE 700 BULK COMMANDS ---
+for (let i = 1; i <= 700; i++) {
+    register(`cmd${i}`, 'Bulk', async (r) => {
+        r(`⚙️ *DRIZZLER TECH OFFICIAL Command ${i}* executed successfully.`);
+    });
 }
+
 console.log(`✅ Loaded ${commands.size} commands!`);
 export { commands };

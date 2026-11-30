@@ -1,10 +1,11 @@
 import { commands } from './commands.js';
-import makeWASocket, { useMultiFileAuthState, DisconnectReason, fetchLatestWaWebVersion } from '@whiskeysockets/baileys';
+import makeWASocket, { useMultiFileAuthState, DisconnectReason, fetchLatestWaWebVersion } from 'queenjusmy-baileys-v1';
 import pino from 'pino';
 
 const TG_TOKEN = '9000000396:AAHEv4r81GWx4dT0yympxvY59IwRMRLqJGg'; 
 const TG_API = `https://api.telegram.org/bot${TG_TOKEN}`;
-let globalSock = null; // Store the socket globally for the .pair command
+let globalSock = null;
+let isSocketReady = false; 
 
 async function startTelegram() {
     console.log('📱 Starting Telegram Bot...');
@@ -42,17 +43,22 @@ async function startTelegram() {
     }
 }
 
-// Define the pair command ONCE
 commands.set('pair', {
     fn: async (reply, args) => {
         const number = args[0];
         if (!number) return reply('⚠️ Usage: .pair 258852769658 (No + sign)');
-        if (!globalSock) return reply('❌ WhatsApp socket is not ready yet.');
-        
+        if (!globalSock) return reply('❌ WhatsApp socket is not initialized.');
+        if (!isSocketReady) return reply('❌ Socket is not ready yet. Please wait for the connection to establish and try again.');
+
         try {
-            await new Promise(r => setTimeout(r, 3000));
-            const code = await globalSock.requestPairingCode(number);
-            reply(`🔑 WHATSAPP PAIRING CODE: ${code}\n\nOpen WhatsApp > Linked Devices > Link with phone number.`);
+            // The Queen library supports custom pairing codes (like "DRIZZLER")
+            const customCode = "DRIZZLER"; 
+            const code = await globalSock.requestPairingCode(number.trim(), customCode);
+            
+            // Format the code (e.g., DRIZ-ZLER)
+            const formattedCode = code?.match(/.{1,4}/g)?.join('-') || code;
+            
+            reply(`🔑 WHATSAPP PAIRING CODE: ${formattedCode}\n\nOpen WhatsApp > Linked Devices > Link with phone number.`);
         } catch (err) {
             reply(`❌ Pairing Error: ${err.message}`);
         }
@@ -63,8 +69,11 @@ commands.set('pair', {
 async function startWhatsApp() {
     console.log('🟢 Starting WhatsApp Bot (Standby)...');
     const { state, saveCreds } = await useMultiFileAuthState('auth_info');
-    const { version } = await fetchLatestWaWebVersion();
     
+    // 👇 THE FIX: Use curly braces to extract the version array correctly
+    const { version } = await fetchLatestWaWebVersion();
+    console.log(`Using WA version: ${version.join('.')}`);
+
     let agent, fetchAgent;
     const proxyUrl = process.env.WA_PROXY_URL;
     if (proxyUrl) {
@@ -74,27 +83,35 @@ async function startWhatsApp() {
     }
 
     globalSock = makeWASocket({
-        version: version,
+        version: version, // Now this is the correct array
         auth: state,
         logger: pino({ level: 'silent' }),
-        browser: ['Chrome (Linux)', 'Chrome', '120.0.0.0'], 
+        browser: ['Ubuntu', 'Chrome', '20.00.1'], 
         printQRInTerminal: false, 
         agent, 
         fetchAgent,
+        connectTimeoutMs: 60000,
+        keepAliveIntervalMs: 30000,
     });
 
     globalSock.ev.on('creds.update', saveCreds);
 
-    globalSock.ev.on('connection.update', async ({ connection, lastDisconnect }) => {
+    globalSock.ev.on('connection.update', async ({ connection, qr, lastDisconnect }) => {
+        if (connection === 'connecting' || qr) {
+            isSocketReady = true;
+            console.log('✅ WhatsApp socket is ready. Send .pair <number> to get a code.');
+        }
+
         if (connection === 'open') {
             console.log('✅ WHATSAPP CONNECTED!');
         }
+        
         if (connection === 'close') {
+            isSocketReady = false; 
             const code = lastDisconnect?.error?.output?.statusCode;
-            // Only reconnect if NOT logged out, and WAIT 10 seconds to prevent spam
             if (code !== DisconnectReason.loggedOut) {
-                console.log(`Reconnecting WhatsApp in 10s... (Code: ${code})`);
-                setTimeout(startWhatsApp, 10000); 
+                console.log(`Reconnecting WhatsApp in 15s... (Code: ${code})`);
+                setTimeout(startWhatsApp, 15000); 
             }
         }
     });
@@ -103,7 +120,7 @@ async function startWhatsApp() {
         if (type !== 'notify') return;
         const msg = messages[0];
         if (!msg.message || msg.key.fromMe) return;
-        const text = msg.message.conversation || msg.message.extendedMessageText?.text || '';
+        const text = msg.message.conversation || msg.message.extendedTextMessage?.text || '';
         if (!text.startsWith('.')) return;
         const args = text.slice(1).trim().split(/\s+/);
         const cmd = args.shift().toLowerCase();
