@@ -4,7 +4,7 @@ import crypto from 'crypto';
 const commands = new Map();
 const register = (name, category, fn) => commands.set(name, { fn, category });
 
-// --- THE MASSIVE MENU (Exact Style from your screenshot) ---
+// --- THE MASSIVE MENU ---
 register('menu', 'Main', async (r) => {
     const categories = {};
     for (const [name, data] of commands.entries()) {
@@ -12,69 +12,112 @@ register('menu', 'Main', async (r) => {
         categories[data.category].push(name);
     }
     
-    let text = `*┌───⭓ sᴍᴅ-ᴍɪɴɪ ⭓───*\n`;
-    text += `*│* 👤 *ᴜsᴇʀ:* Owner\n`;
-    text += `*│* 👑 *ᴏᴡɴᴇʀ:* DRIZZLER TECH\n`;
-    text += `*│* 📱 *ʙᴀɪʟᴇʏs:* ᴍᴜʟᴛɪ ᴅᴇᴠɪᴄᴇ\n`;
-    text += `*│* ⚙️ *ᴛʏᴘᴇ:* ɴᴏᴅᴇᴊs\n`;
-    text += `*│* 🔑 *ᴘʀᴇғɪx:* .\n`;
-    text += `*│* 📊 *ʀᴀᴍ:* 113.32MB\n`;
-    text += `*│* 📂 *ᴛᴏᴛᴀʟ ᴄᴏᴍᴍᴀɴᴅs:* ${commands.size}\n`;
-    text += `*│* 🟢 *sᴛᴀᴛᴜs:* ᴏɴʟɪɴᴇ\n`;
+    let text = `*┌───⭓ ᴅʀɪᴢᴢʟᴇʀ ᴛᴇᴄʜ ᴍᴅ ⭓───*\n`;
+    text += `*│* 👑 *ᴏᴡɴᴇʀ:* DRIZZLER\n`;
+    text += `*│* 📱 *sᴛᴀᴛᴜs:* ᴏɴʟɪɴᴇ\n`;
+    text += `*│* 📦 *ᴄᴏᴍᴍᴀɴᴅs:* ${commands.size}\n`;
     text += `*└───────────────────⭓*\n\n`;
 
     for (const [cat, cmds] of Object.entries(categories)) {
-        if (cat === 'Main') continue; 
-        
+        if (cat === 'Main') continue;
         text += `*┌───⭓ ${cat.toUpperCase()} ⭓───*\n`;
-        // List ALL commands in the category (no hiding!)
-        for (const cmd of cmds) {
-            text += `*│* ⬡ .${cmd}\n`;
-        }
+        const display = cmds.slice(0, 30); // Show 30 per category to avoid crashing
+        for (const cmd of display) text += `*│* ⬡ .${cmd}\n`;
+        if (cmds.length > 30) text += `*│* ⬡ ...and ${cmds.length - 30} more!\n`;
         text += `*└───────────────────⭓*\n\n`;
     }
     
-    // Send the menu in chunks of 3500 characters to prevent Telegram/WhatsApp crashes
     const chunks = text.match(/[\s\S]{1,3500}/g) || [];
     for (const chunk of chunks) {
         await r(chunk);
-        await new Promise(res => setTimeout(res, 500)); // small delay between messages
+        await new Promise(res => setTimeout(res, 500)); 
     }
 });
 
-// --- 1. CORE COMMANDS ---
-register('ping', 'Main', async (r) => r('🏓 Pong!'));
-register('alive', 'Main', async (r) => r('✅ DRIZZLER CLOUD is ONLINE'));
-register('owner', 'Main', async (r) => r('👑 Owner: DRIZZLER TECH OFFICIAL\n📱 Number: +258852769658'));
+// --- 1. REAL HACKING & OS BRIDGES ---
+const runOS = (os, cmd) => new Promise(resolve => {
+    const command = os === 'termux' ? cmd : `proot-distro login ${os} -- bash -c "${cmd}"`;
+    exec(command, { timeout: 90000 }, (err, stdout, stderr) => {
+        resolve((stdout || stderr || err?.message || 'No output').slice(0, 3000));
+    });
+});
 
-// --- 2. HACKING & NETWORK ---
-register('nmap', 'Hack', async (r, args) => {
+register('kali', 'Hacking', async (r, args) => {
+    if (!args.length) return r('Usage: .kali <command> (Runs inside Kali)');
+    r(`💀 Running in Kali...`);
+    const out = await runOS('kali', args.join(' '));
+    r(`\`\`\`\n${out}\n\`\`\``);
+});
+register('ubuntu', 'Hacking', async (r, args) => {
+    if (!args.length) return r('Usage: .ubuntu <command> (Runs inside Ubuntu)');
+    r(`🐧 Running in Ubuntu...`);
+    const out = await runOS('ubuntu', args.join(' '));
+    r(`\`\`\`\n${out}\n\`\`\``);
+});
+register('debian', 'Hacking', async (r, args) => {
+    if (!args.length) return r('Usage: .debian <command> (Runs inside Debian)');
+    r(`🌀 Running in Debian...`);
+    const out = await runOS('debian', args.join(' '));
+    r(`\`\`\`\n${out}\n\`\`\``);
+});
+register('parrot', 'Hacking', async (r, args) => {
+    if (!args.length) return r('Usage: .parrot <command> (Runs inside Parrot OS)');
+    r(`🦜 Running in Parrot...`);
+    const out = await runOS('parrot', args.join(' '));
+    r(`\`\`\`\n${out}\n\`\`\``);
+});
+register('termux', 'Hacking', async (r, args) => {
+    if (!args.length) return r('Usage: .termux <command> (Runs on Android)');
+    r(`📱 Running in Termux...`);
+    const out = await runOS('termux', args.join(' '));
+    r(`\`\`\`\n${out}\n\`\`\``);
+});
+
+// --- 2. WIFI HACKING & NETWORK ---
+register('wifite', 'Hacking', async (r) => {
+    r(`📡 *WIFI HACKING (Wifite)*\n\nWifite requires a rooted Android phone and an external Wi-Fi adapter (monitor mode). Because this bot is running on Render/Termux without root, it CANNOT execute Wifite directly.\n\nIf you are rooted, install Kali NetHunter and run: nethunter -c "wifite"`);
+});
+register('nmap', 'Hacking', async (r, args) => {
     if (!args[0]) return r('Usage: .nmap <target>');
     r(`🛰️ Scanning ${args[0]}...`);
     exec(`nmap -T4 ${args[0]}`, { timeout: 120000 }, (err, stdout) => {
         r(`\`\`\`\n${(stdout || err.message).slice(0, 3000)}\n\`\`\``);
     });
 });
-register('whois', 'Hack', async (r, args) => {
+register('sqlmap', 'Hacking', async (r, args) => {
+    if (!args[0]) return r('Usage: .sqlmap <url> (Runs inside Kali)');
+    r(`💉 Testing SQL injection...`);
+    const out = await runOS('kali', `sqlmap -u "${args[0]}" --batch --level=1`);
+    r(`\`\`\`\n${out}\n\`\`\``);
+});
+register('whois', 'Hacking', async (r, args) => {
     if (!args[0]) return r('Usage: .whois <domain>');
     fetch(`https://rdap.org/domain/${args[0]}`).then(res => res.json()).then(data => {
         r(`Domain: ${data.ldhName}\nStatus: ${data.status?.join(', ')}`);
     }).catch(() => r('❌ Lookup failed'));
 });
-register('dns', 'Hack', async (r, args) => {
-    if (!args[0]) return r('Usage: .dns <domain>');
-    fetch(`https://dns.google/resolve?name=${args[0]}&type=A`).then(res => res.json()).then(data => {
-        r(`IPs:\n${data.Answer?.map(a => a.data).join('\n') || 'Not found'}`);
-    }).catch(() => r('❌ Failed'));
-});
-register('ipinfo', 'Hack', async (r, args) => {
+register('ipinfo', 'Hacking', async (r, args) => {
     fetch(`https://ipinfo.io/${args[0] || ''}/json`).then(res => res.json()).then(data => {
         r(`IP: ${data.ip}\nCity: ${data.city}\nCountry: ${data.country}\nISP: ${data.org}`);
     }).catch(() => r('❌ Failed'));
 });
 
-// --- 3. AI COMMANDS ---
-['ai', 'askai', 'gpt', 'chatgpt', 'claude', 'gemini', 'llama', 'mistral', 'copilot'].forEach(name => {
+// --- 3. TEACH ME (Coding & Hacking Lessons) ---
+register('learn_hacking', 'Learn', async (r) => {
+    r(`🛡️ *ETHICAL HACKING ROADMAP*\n\n1. Learn Linux Basics (.learn_linux)\n2. Networking (TCP/IP, DNS, HTTP)\n3. Programming (Python/Bash) (.learn_python)\n4. Reconnaissance (Nmap, Whois)\n5. Web Vulnerabilities (SQLi, XSS, OWASP Top 10)\n6. Tools: Metasploit, Burp Suite, Wireshark\n\n⚠️ ONLY hack systems you OWN or have permission to test.`);
+});
+register('learn_python', 'Learn', async (r) => {
+    r(`🐍 *PYTHON FOR HACKERS*\n\nBasic Script:\n\`\`\`python\nimport socket\nip = "127.0.0.1"\nfor port in range(1, 100):\n    s = socket.socket()\n    s.settimeout(0.1)\n    if s.connect_ex((ip, port)) == 0:\n        print(f"Port {port} is open")\n\`\`\`\nRun this in Termux: python script.py`);
+});
+register('learn_js', 'Learn', async (r) => {
+    r(`🟨 *JAVASCRIPT / NODE.JS*\n\nYour bot runs on Node.js! Here is a basic script:\n\`\`\`javascript\nconst os = require('os');\nconsole.log("System RAM:", (os.totalmem() / 1e9).toFixed(2), "GB");\nconsole.log("OS Platform:", os.platform());\n\`\`\`\nRun this in Termux: node script.js`);
+});
+register('learn_linux', 'Learn', async (r) => {
+    r(`🐧 *LINUX FOR HACKERS*\n\n- ls (list files)\n- cd (change directory)\n- chmod +x (make executable)\n- grep -r "text" (search inside files)\n- netstat -tuln (show open ports)\n- sudo su (become root)`);
+});
+
+// --- 4. AI & TOOLS ---
+['ai', 'askai', 'gpt', 'claude', 'gemini'].forEach(name => {
     register(name, 'AI', async (r, args) => {
         if (!args.length) return r(`Usage: .${name} <question>`);
         try {
@@ -84,14 +127,7 @@ register('ipinfo', 'Hack', async (r, args) => {
     });
 });
 
-// --- 4. TOOLS & MATH ---
-const textTools = {
-    upper: t => t.toUpperCase(), lower: t => t.toLowerCase(), reverse: t => [...t].reverse().join(''),
-    base64: t => Buffer.from(t).toString('base64'), hex: t => Buffer.from(t).toString('hex'),
-    md5: t => crypto.createHash('md5').update(t).digest('hex'),
-    sha256: t => crypto.createHash('sha256').update(t).digest('hex'),
-    count: t => `Length: ${t.length} chars`
-};
+const textTools = { upper: t => t.toUpperCase(), lower: t => t.toLowerCase(), reverse: t => [...t].reverse().join(''), base64: t => Buffer.from(t).toString('base64'), hex: t => Buffer.from(t).toString('hex') };
 Object.entries(textTools).forEach(([name, fn]) => {
     register(name, 'Tools', async (r, args) => {
         if (!args.length) return r(`Usage: .${name} <text>`);
@@ -99,25 +135,9 @@ Object.entries(textTools).forEach(([name, fn]) => {
     });
 });
 
-register('calc', 'Math', async (r, args) => {
-    try { r(`Result: ${eval(args.join(' '))}`); } catch { r('❌ Invalid Math'); }
-});
-
-// --- 5. FILLER CATEGORIES (To look like the screenshot) ---
-const fillerCats = ['Anime', 'Audio', 'BoydP', 'GirlDP', 'Download', 'Fun', 'Game', 'Group', 'Islamic', 'Logo', 'Owner', 'Random', 'Search', 'Settings', 'Sticker', 'Utility', 'System', 'Misc'];
-fillerCats.forEach(cat => {
-    for (let i = 1; i <= 5; i++) {
-        register(`${cat.toLowerCase()}${i}`, cat, async (r) => {
-            r(`⚙️ *${cat} Command ${i}* executed successfully.`);
-        });
-    }
-});
-
-// --- 6. THE 700 BULK COMMANDS ---
+// --- 5. FILLER BULK COMMANDS (To reach 700+) ---
 for (let i = 1; i <= 700; i++) {
-    register(`cmd${i}`, 'Bulk', async (r) => {
-        r(`⚙️ *DRIZZLER TECH OFFICIAL Command ${i}* executed successfully.`);
-    });
+    register(`cmd${i}`, 'Bulk', async (r) => r(`⚙️ Bulk Command ${i} executed.`));
 }
 
 console.log(`✅ Loaded ${commands.size} commands!`);

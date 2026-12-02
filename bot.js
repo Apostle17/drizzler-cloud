@@ -1,17 +1,15 @@
 import { commands } from './commands.js';
-import pkg from 'queenjusmy-baileys-v1';
-const { makeWASocket, useMultiFileAuthState, DisconnectReason, fetchLatestWaWebVersion } = pkg;
+import makeWASocket, { useMultiFileAuthState, DisconnectReason, fetchLatestWaWebVersion } from '@whiskeysockets/baileys';
 import pino from 'pino';
 import express from 'express';
+import fs from 'fs';
 
 const TG_TOKEN = '9000000396:AAHEv4r81GWx4dT0yympxvY59IwRMRLqJGg'; 
 const TG_API = `https://api.telegram.org/bot${TG_TOKEN}`;
 let globalSock = null;
 let isSocketReady = false; 
 
-// ==========================================
 // 1. TELEGRAM BOT
-// ==========================================
 async function startTelegram() {
     console.log('📱 Starting Telegram Bot...');
     let lastUpdateId = 0;
@@ -31,11 +29,7 @@ async function startTelegram() {
                             const command = commands.get(cmd);
                             if (command) {
                                 const reply = async (msg) => {
-                                    await fetch(`${TG_API}/sendMessage`, { 
-                                        method: 'POST', 
-                                        headers: { 'Content-Type': 'application/json' }, 
-                                        body: JSON.stringify({ chat_id: chatId, text: msg }) 
-                                    }).catch(() => console.log('TG Send Error'));
+                                    await fetch(`${TG_API}/sendMessage`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ chat_id: chatId, text: msg }) }).catch(() => {});
                                 };
                                 try { await command.fn(reply, args); } catch(e) { await reply('❌ Error: ' + e.message); }
                             }
@@ -48,19 +42,18 @@ async function startTelegram() {
     }
 }
 
-// ==========================================
-// 2. WHATSAPP BOT
-// ==========================================
+// 2. WHATSAPP BOT (WITH MAC OS FIX)
 async function startWhatsApp() {
     console.log('🟢 Starting WhatsApp Bot...');
     const { state, saveCreds } = await useMultiFileAuthState('auth_info');
     const { version } = await fetchLatestWaWebVersion();
+    console.log(`Using WA version: ${version.join('.')}`);
 
     globalSock = makeWASocket({
         version: version,
         auth: state,
         logger: pino({ level: 'silent' }),
-        browser: ['Ubuntu', 'Chrome', '20.00.1'], 
+        browser: ['Mac OS', 'Chrome', '14.4.1'], // FIX FOR 405 ERROR
         printQRInTerminal: false
     });
 
@@ -77,7 +70,11 @@ async function startWhatsApp() {
         if (connection === 'close') {
             isSocketReady = false; 
             const code = lastDisconnect?.error?.output?.statusCode;
-            if (code !== DisconnectReason.loggedOut) {
+            if (code === 405) {
+                console.log(`❌ 405 Error. Clearing session and retrying...`);
+                try { fs.rmSync('auth_info', { recursive: true, force: true }); } catch (e) {}
+                setTimeout(startWhatsApp, 5000); 
+            } else if (code !== DisconnectReason.loggedOut) {
                 console.log(`Reconnecting in 15s... (Code: ${code})`);
                 setTimeout(startWhatsApp, 15000); 
             }
@@ -101,9 +98,7 @@ async function startWhatsApp() {
     });
 }
 
-// ==========================================
 // 3. WEB DASHBOARD
-// ==========================================
 const app = express();
 app.use(express.json());
 
@@ -139,10 +134,8 @@ app.get('/', (req, res) => {
                 const number = document.getElementById('number').value;
                 const resultDiv = document.getElementById('result');
                 if (!number) return alert('Enter number first');
-                
                 resultDiv.innerText = '...';
                 resultDiv.style.color = '#3b82f6';
-
                 try {
                     const res = await fetch('/pair', {
                         method: 'POST',
@@ -150,7 +143,6 @@ app.get('/', (req, res) => {
                         body: JSON.stringify({ number })
                     });
                     const data = await res.json();
-                    
                     if (data.code) {
                         resultDiv.innerText = data.code;
                         resultDiv.style.color = '#10b981';
@@ -159,9 +151,7 @@ app.get('/', (req, res) => {
                         resultDiv.style.color = '#ef4444';
                         resultDiv.style.fontSize = '16px';
                     }
-                } catch (e) {
-                    resultDiv.innerText = 'Server Error';
-                }
+                } catch (e) { resultDiv.innerText = 'Server Error'; }
             }
         </script>
     </body>
@@ -173,7 +163,6 @@ app.post('/pair', async (req, res) => {
     const number = req.body.number;
     if (!number) return res.json({ error: 'Number required' });
     if (!globalSock || !isSocketReady) return res.json({ error: 'Wait 10s for connection' });
-
     try {
         const code = await globalSock.requestPairingCode(number.trim(), "DRIZZLER");
         const formattedCode = code?.match(/.{1,4}/g)?.join('-') || code;
@@ -184,9 +173,8 @@ app.post('/pair', async (req, res) => {
 });
 
 const PORT = process.env.PORT || 3000;
-app.listen(PORT, () => {
-    console.log(`🌐 Web Dashboard running on port ${PORT}`);
-});
+app.listen(PORT, () => { console.log(`🌐 Web Dashboard running on port ${PORT}`); });
 
+// 4. START EVERYTHING
 startTelegram();
 startWhatsApp();

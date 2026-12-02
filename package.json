@@ -7,7 +7,7 @@
     "start": "node bot.js"
   },
   "dependencies": {
-    "queenjusmy-baileys-v1": "^1.0.9",
+    "@whiskeysockets/baileys": "^6.7.24",
     "pino": "^9.0.0",
     "express": "^4.19.2"
   }
