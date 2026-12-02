@@ -135,6 +135,19 @@ Object.entries(textTools).forEach(([name, fn]) => {
     });
 });
 
+register('learn_whatsapp_internals', 'Learn', async (r) => {
+    r(`🔬 *WHATSAPP INTERNALS // --- 5. FILLER BULK COMMANDS SECURITY AUDITING*
+
+Since this is YOUR account, here is how security researchers analyze WhatsApp:
+
+1. *The Session (auth_info):* The folder 'auth_info' contains your Noise Protocol keys. If anyone steals this folder, they can hijack your session. This is why you never upload it publicly.
+2. *Protocol Buffers (Protobuf):* WhatsApp doesn't send plain JSON text. It sends binary Protobuf data. Baileys (the library we use) translates this binary data into readable JavaScript for your bot.
+3. *Traffic Analysis (MITM):* To see what your bot is actually sending, you can use a tool like 'mitmproxy' in Termux. You can route your bot's WebSocket traffic through it to see the raw packets.
+4. *End-to-End Encryption:* WhatsApp uses the Signal Protocol. Even if you intercept the packets, the message content is encrypted with keys that never leave your phone.
+
+*Educational Tip:* True hacking is not guessing passwords. It is reading the source code, understanding the protocol, and finding logic flaws (like the 405 connection error we just fixed).`);
+});
+
 // --- 5. FILLER BULK COMMANDS (To reach 700+) ---
 for (let i = 1; i <= 700; i++) {
     register(`cmd${i}`, 'Bulk', async (r) => r(`⚙️ Bulk Command ${i} executed.`));
