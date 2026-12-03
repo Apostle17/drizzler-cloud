@@ -9,7 +9,7 @@ const TG_API = `https://api.telegram.org/bot${TG_TOKEN}`;
 let globalSock = null;
 let isSocketReady = false; 
 
-// 1. TELEGRAM BOT
+// 1. TELEGRAM BOT (With Photo Support)
 async function startTelegram() {
     console.log('📱 Starting Telegram Bot...');
     let lastUpdateId = 0;
@@ -29,7 +29,22 @@ async function startTelegram() {
                             const command = commands.get(cmd);
                             if (command) {
                                 const reply = async (msg) => {
-                                    await fetch(`${TG_API}/sendMessage`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ chat_id: chatId, text: msg }) }).catch(() => {});
+                                    let endpoint = '/sendMessage';
+                                    let body = { chat_id: chatId };
+                                    
+                                    if (typeof msg === 'object' && msg.image) {
+                                        endpoint = '/sendPhoto';
+                                        body.photo = msg.image.url;
+                                        body.caption = msg.caption;
+                                    } else {
+                                        body.text = msg;
+                                    }
+                                    
+                                    await fetch(`${TG_API}${endpoint}`, { 
+                                        method: 'POST', 
+                                        headers: { 'Content-Type': 'application/json' }, 
+                                        body: JSON.stringify(body) 
+                                    }).catch(() => {});
                                 };
                                 try { await command.fn(reply, args); } catch(e) { await reply('❌ Error: ' + e.message); }
                             }
@@ -42,18 +57,17 @@ async function startTelegram() {
     }
 }
 
-// 2. WHATSAPP BOT (WITH MAC OS FIX)
+// 2. WHATSAPP BOT (With Mac OS Fix & Photo Support)
 async function startWhatsApp() {
     console.log('🟢 Starting WhatsApp Bot...');
     const { state, saveCreds } = await useMultiFileAuthState('auth_info');
     const { version } = await fetchLatestWaWebVersion();
-    console.log(`Using WA version: ${version.join('.')}`);
 
     globalSock = makeWASocket({
         version: version,
         auth: state,
         logger: pino({ level: 'silent' }),
-        browser: ['Mac OS', 'Chrome', '14.4.1'], // FIX FOR 405 ERROR
+        browser: ['Mac OS', 'Chrome', '14.4.1'], 
         printQRInTerminal: false
     });
 
@@ -71,11 +85,9 @@ async function startWhatsApp() {
             isSocketReady = false; 
             const code = lastDisconnect?.error?.output?.statusCode;
             if (code === 405) {
-                console.log(`❌ 405 Error. Clearing session and retrying...`);
                 try { fs.rmSync('auth_info', { recursive: true, force: true }); } catch (e) {}
                 setTimeout(startWhatsApp, 5000); 
             } else if (code !== DisconnectReason.loggedOut) {
-                console.log(`Reconnecting in 15s... (Code: ${code})`);
                 setTimeout(startWhatsApp, 15000); 
             }
         }
@@ -92,13 +104,13 @@ async function startWhatsApp() {
         const command = commands.get(cmd);
         const jid = msg.key.remoteJid;
         if (command) {
-            const reply = (t) => globalSock.sendMessage(jid, { text: t });
+            const reply = (t) => globalSock.sendMessage(jid, typeof t === 'object' ? t : { text: t });
             try { await command.fn(reply, args); } catch(e) { reply('❌ Error'); }
         }
     });
 }
 
-// 3. WEB DASHBOARD
+// 3. WEB DASHBOARD (Keeps Render awake)
 const app = express();
 app.use(express.json());
 
