@@ -4,10 +4,29 @@ import pino from 'pino';
 import express from 'express';
 import fs from 'fs';
 
-const TG_TOKEN = '9000000396:AAHEv4r81GWx4dT0yympxvY59IwRMRLqJGg'; 
+// 👇 YOUR NEW TOKEN IS ADDED HERE
+const TG_TOKEN = '9000000396:AAEZlKe9OME6T6B28jfRBAcrZk9UyEkTGVo'; 
 const TG_API = `https://api.telegram.org/bot${TG_TOKEN}`;
 let globalSock = null;
 let isSocketReady = false; 
+
+// 👇 ADDING THE .pair COMMAND TO THE CORE COMMANDS
+commands.set('pair', {
+    fn: async (reply, args) => {
+        const number = args[0];
+        if (!number) return reply('⚠️ Usage: .pair 258878500097 (No + sign)');
+        if (!globalSock) return reply('❌ WhatsApp socket is not ready. Wait 10 seconds.');
+        
+        try {
+            const code = await globalSock.requestPairingCode(number.trim(), "DRIZZLER");
+            const formattedCode = code?.match(/.{1,4}/g)?.join('-') || code;
+            reply(`🔑 *WHATSAPP PAIRING CODE:*\n\n\`${formattedCode}\`\n\nOpen WhatsApp > Linked Devices > Link with phone number.`);
+        } catch (err) {
+            reply(`❌ Pairing Error: ${err.message}`);
+        }
+    },
+    category: 'Main'
+});
 
 // 1. TELEGRAM BOT
 async function startTelegram() {
@@ -61,7 +80,7 @@ async function startWhatsApp() {
 
     globalSock = makeWASocket({
         version: version,
-        auth: state,
+        auth: state, // Loads your linked session from the auth_info folder
         logger: pino({ level: 'silent' }),
         browser: ['Mac OS', 'Chrome', '14.4.1'], 
         printQRInTerminal: false
@@ -69,10 +88,10 @@ async function startWhatsApp() {
 
     globalSock.ev.on('creds.update', saveCreds);
 
-    globalSock.ev.on('connection.update', async ({ connection, qr, lastDisconnect }) => {
-        if (connection === 'connecting' || qr) {
+    globalSock.ev.on('connection.update', async ({ connection, lastDisconnect }) => {
+        if (connection === 'connecting') {
             isSocketReady = true;
-            console.log('✅ WhatsApp socket is ready for pairing.');
+            console.log('✅ WhatsApp socket is connecting...');
         }
         if (connection === 'open') {
             console.log('✅ WHATSAPP CONNECTED!');
@@ -103,7 +122,7 @@ async function startWhatsApp() {
     });
 }
 
-// 3. WEB DASHBOARD (With 0.0.0.0 for Koyeb)
+// 3. WEB DASHBOARD
 const app = express();
 app.use(express.json());
 app.get('/', (req, res) => {
@@ -111,6 +130,7 @@ app.get('/', (req, res) => {
     <!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><title>DRIZZLER PAIR</title><style>body{background-color:#0b1120;color:#fff;font-family:sans-serif;display:flex;justify-content:center;align-items:center;height:100vh;margin:0}.card{background:#1e293b;padding:30px 20px;border-radius:16px;text-align:center;width:90%;max-width:350px;border:1px solid #334155}h1{font-size:22px;margin-bottom:5px}p{color:#94a3b8;font-size:13px;margin-bottom:25px}input{width:100%;padding:16px;margin-bottom:15px;border-radius:12px;border:1px solid #334155;background:#0f172a;color:#fff;font-size:16px;box-sizing:border-box;text-align:center;letter-spacing:2px}button{width:100%;padding:16px;border-radius:12px;border:none;background:#3b82f6;color:#fff;font-weight:bold;font-size:16px;cursor:pointer}button:active{background:#2563eb}#result{margin-top:25px;font-size:26px;font-weight:bold;color:#10b981;letter-spacing:3px;min-height:35px}</style></head><body><div class="card"><h1>DRIZZLER TECH MD</h1><p>SECURE PAIRING TERMINAL</p><input type="text" id="number" placeholder="258852769658"><button onclick="generateCode()">GENERATE PAIR CODE</button><div id="result"></div></div><script>async function generateCode(){const number=document.getElementById('number').value;const resultDiv=document.getElementById('result');if(!number)return alert('Enter number first');resultDiv.innerText='...';resultDiv.style.color='#3b82f6';try{const res=await fetch('/pair',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({number})});const data=await res.json();if(data.code){resultDiv.innerText=data.code;resultDiv.style.color='#10b981'}else{resultDiv.innerText=data.error;resultDiv.style.color='#ef4444';resultDiv.style.fontSize='16px'}}catch(e){resultDiv.innerText='Server Error'}}</script></body></html>
     `);
 });
+
 app.post('/pair', async (req, res) => {
     const number = req.body.number;
     if (!number) return res.json({ error: 'Number required' });
@@ -121,6 +141,7 @@ app.post('/pair', async (req, res) => {
     } catch (err) { res.json({ error: err.message }); }
 });
 
+// 👇 CRITICAL FOR KOYEB
 const PORT = process.env.PORT || 3000;
 app.listen(PORT, '0.0.0.0', () => { console.log(`🌐 Web Dashboard running on port ${PORT}`); });
 
