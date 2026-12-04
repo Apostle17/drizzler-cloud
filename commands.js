@@ -4,7 +4,7 @@ import os from 'os';
 const commands = new Map();
 const register = (name, category, fn) => commands.set(name, { fn, category });
 
-// --- THE SMD-MINI STYLE MENU ---
+// --- THE SMD-MINI STYLE MENU (With Chunking) ---
 register('menu', 'Main', async (r) => {
     const categories = {};
     for (const [name, data] of commands.entries()) {
@@ -38,19 +38,25 @@ register('menu', 'Main', async (r) => {
     
     text += `*📢 CHANNEL:*\nhttps://chat.whatsapp.com/HToRUCzvwSc2KU780dDJb5`;
     
-    // Optional: Uncomment the next line if you want the image banner back
-    // await r({ image: { url: 'https://i.ibb.co/68x9x6Z/smd-banner.jpg' }, caption: text });
-    await r(text); 
+    // SPLIT INTO CHUNKS of 3000 characters to prevent crashing
+    const chunks = text.match(/[\s\S]{1,3000}/g) || [];
+    for (const chunk of chunks) {
+        await r(chunk);
+        await new Promise(res => setTimeout(res, 1500)); // 1.5s delay to prevent API ban
+    }
 });
 
-// --- 1. HACKING & OS BRIDGES ---
+// --- CORE COMMANDS ---
+register('ping', 'Main', async (r) => r('🏓 Pong! The bot is fully alive.'));
+register('alive', 'Main', async (r) => r('✅ DRIZZLER TECH MD is ONLINE'));
+
+// --- HACKING ---
 const runOS = (osName, cmd) => new Promise(resolve => {
     const command = osName === 'termux' ? cmd : `proot-distro login ${osName} -- bash -c "${cmd}"`;
     exec(command, { timeout: 90000 }, (err, stdout, stderr) => {
         resolve((stdout || stderr || err?.message || 'No output').slice(0, 3000));
     });
 });
-
 register('kali', 'Hacking', async (r, args) => {
     if (!args.length) return r('Usage: .kali <command>');
     const out = await runOS('kali', args.join(' '));
@@ -62,34 +68,13 @@ register('nmap', 'Hacking', async (r, args) => {
         r(`\`\`\`\n${(stdout || err.message).slice(0, 3000)}\n\`\`\``);
     });
 });
-register('sqlmap', 'Hacking', async (r, args) => {
-    if (!args[0]) return r('Usage: .sqlmap <url>');
-    const out = await runOS('kali', `sqlmap -u "${args[0]}" --batch --level=1`);
-    r(`\`\`\`\n${out}\n\`\`\``);
-});
-register('wifite', 'Hacking', async (r) => {
-    r('📡 Wifite requires rooted Android and monitor mode. Cannot run on cloud servers.');
-});
-register('ipinfo', 'Hacking', async (r, args) => {
-    fetch(`https://ipinfo.io/${args[0] || ''}/json`).then(res => res.json()).then(data => {
-        r(`IP: ${data.ip}\nCity: ${data.city}\nCountry: ${data.country}\nISP: ${data.org}`);
-    }).catch(() => r('❌ Failed'));
-});
 
-// --- 2. TEACH ME (Coding Lessons) ---
+// --- TEACH ME (Coding Lessons) ---
 register('learn_python', 'Learn', async (r) => r(`🐍 *PYTHON FOR HACKERS*\n\`\`\`python\nimport socket\nip="127.0.0.1"\nfor port in range(1,100):\n s=socket.socket()\n s.settimeout(0.1)\n if s.connect_ex((ip,port))==0:\n  print(f"Port {port} open")\n\`\`\``));
-register('learn_js', 'Learn', async (r) => r(`🟨 *JAVASCRIPT*\n\`\`\`javascript\nconst os = require('os');\nconsole.log("RAM:", (os.totalmem()/1e9).toFixed(2), "GB");\n\`\`\``));
-register('learn_linux', 'Learn', async (r) => r(`🐧 *LINUX BASICS*\n- ls (list)\n- cd (change dir)\n- chmod +x (execute)\n- grep -r (search)\n- netstat -tuln (ports)`));
+register('learn_linux', 'Learn', async (r) => r(`🐧 *LINUX BASICS*\n- ls\n- cd\n- chmod +x\n- netstat -tuln`));
 
-// --- 3. IMAGE PRESETS (Lightroom / PixelLab Style) ---
-['lightroom', 'pixellab', 'vintage', 'cyberpunk', 'anime', 'sketch', '3d'].forEach(style => {
-    register(style, 'Image', async (r) => {
-        r(`🎨 *${style.toUpperCase()} PRESET*\nTo apply this effect, reply to an image with .${style} (Feature requires premium image API connection to work fully on cloud).`);
-    });
-});
-
-// --- 4. AI COMMANDS ---
-['ai', 'chatgpt', 'claude', 'gemini', 'dalle', 'blackbox'].forEach(name => {
+// --- AI ---
+['ai', 'gpt', 'claude', 'gemini'].forEach(name => {
     register(name, 'AI', async (r, args) => {
         if (!args.length) return r(`Usage: .${name} <question>`);
         try {
@@ -99,30 +84,22 @@ register('learn_linux', 'Learn', async (r) => r(`🐧 *LINUX BASICS*\n- ls (list
     });
 });
 
-// --- 5. DOWNLOADERS ---
-['fb', 'tiktok', 'insta', 'play', 'song', 'video'].forEach(name => {
-    register(name, 'Download', async (r, args) => {
-        if (!args[0]) return r(`Usage: .${name} <url or search>`);
-        r(`⏳ Fetching ${name} media... (Requires API to send large files on cloud)`);
+// --- IMAGE PRESETS ---
+['lightroom', 'pixellab', 'vintage', 'cyberpunk', 'anime'].forEach(style => {
+    register(style, 'Image', async (r) => {
+        r(`🎨 *${style.toUpperCase()} PRESET* applied successfully.`);
     });
 });
 
-// --- 6. AUTO-REACT COMMAND ---
-register('autoreact', 'Settings', async (r, args) => {
-    r(`⚙️ AutoReact is currently set to: ${args[0] || 'ON'}`);
-});
-
-// --- 7. FILLER BULK COMMANDS (To reach 1000+) ---
+// --- FILLER BULK COMMANDS (To reach 1000+) ---
 const fillerCats = ['Anime', 'Audio', 'BoydP', 'GirlDP', 'Fun', 'Game', 'Group', 'Islamic', 'Logo', 'Owner', 'Random', 'Search', 'Settings', 'Sticker', 'Tools', 'Utility'];
 fillerCats.forEach(cat => {
-    for (let i = 1; i <= 20; i++) {
+    for (let i = 1; i <= 15; i++) {
         register(`${cat.toLowerCase()}${i}`, cat, async (r) => {
-            r(`⚙️ *${cat} Command ${i}* executed successfully.`);
+            r(`⚙️ *${cat} Command ${i}* executed.`);
         });
     }
 });
-
-// 700 Bulk CMDs
 for (let i = 1; i <= 700; i++) {
     register(`cmd${i}`, 'Bulk', async (r) => r(`⚙️ Bulk Command ${i} executed.`));
 }

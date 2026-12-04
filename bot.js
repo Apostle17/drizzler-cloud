@@ -71,21 +71,25 @@ async function startWhatsApp() {
         }
     });
 
-    // This is where WhatsApp listens for your messages
+    // --- WHATSAPP MESSAGE LISTENER ---
     sock.ev.on('messages.upsert', async ({ messages, type }) => {
         if (type !== 'notify') return;
         const msg = messages[0];
         if (!msg.message || msg.key.fromMe) return;
         
+        // Extract text from WhatsApp
         const text = (msg.message.conversation || msg.message.extendedTextMessage?.text || '').trim();
         
+        // LOG EVERY MESSAGE THAT ARRIVES
+        if (text) console.log(`📩 WA Received: "${text}"`);
+
         if (text.startsWith('.')) {
             const args = text.slice(1).trim().split(/\s+/);
             const cmd = args.shift().toLowerCase();
             const command = commands.get(cmd);
             
             if (command) {
-                console.log(`⚙️ WA Executing: ${cmd}`); // Log to Koyeb
+                console.log(`⚙️ WA Executing: ${cmd}`); 
                 const reply = (t) => sock.sendMessage(msg.key.remoteJid, typeof t === 'object' ? t : { text: t });
                 try { await command.fn(reply, args); } catch(e) { reply('❌ Error'); }
             }
