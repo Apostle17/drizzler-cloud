@@ -20,14 +20,11 @@ async function startTelegram() {
                     if (update.message && update.message.text) {
                         const text = update.message.text.trim();
                         const chatId = update.message.chat.id;
-                        
                         if (text.startsWith('.')) {
                             const args = text.slice(1).trim().split(/\s+/);
                             const cmd = args.shift().toLowerCase();
                             const command = commands.get(cmd);
-                            
                             if (command) {
-                                console.log(`⚙️ TG Executing: ${cmd}`);
                                 const reply = async (msg) => {
                                     const body = { chat_id: chatId, text: typeof msg === 'object' ? msg.caption : msg };
                                     if (typeof msg === 'object' && msg.image) { body.photo = msg.image.url; }
@@ -44,7 +41,7 @@ async function startTelegram() {
     }
 }
 
-// --- WHATSAPP BOT ---
+// --- WHATSAPP BOT (FIXED LISTENER) ---
 async function startWhatsApp() {
     console.log('🟢 Starting WhatsApp Bot...');
     const { state, saveCreds } = await useMultiFileAuthState('auth_info');
@@ -71,28 +68,26 @@ async function startWhatsApp() {
         }
     });
 
-    // --- WHATSAPP MESSAGE LISTENER ---
     sock.ev.on('messages.upsert', async ({ messages, type }) => {
-        if (type !== 'notify') return;
+        // FIX: Process BOTH 'notify' and 'append' to catch messages after reconnects
+        if (type !== 'notify' && type !== 'append') return;
+        
         const msg = messages[0];
-        if (!msg.message || msg.key.fromMe) return;
-        
-        // Extract text from WhatsApp
-        const text = (msg.message.conversation || msg.message.extendedTextMessage?.text || '').trim();
-        
-        // LOG EVERY MESSAGE THAT ARRIVES
-        if (text) console.log(`📩 WA Received: "${text}"`);
+        if (!msg.message) return;
+        // FIX: Ignore messages sent by the bot itself to prevent loops
+        if (msg.key.fromMe) return; 
 
-        if (text.startsWith('.')) {
-            const args = text.slice(1).trim().split(/\s+/);
-            const cmd = args.shift().toLowerCase();
-            const command = commands.get(cmd);
-            
-            if (command) {
-                console.log(`⚙️ WA Executing: ${cmd}`); 
-                const reply = (t) => sock.sendMessage(msg.key.remoteJid, typeof t === 'object' ? t : { text: t });
-                try { await command.fn(reply, args); } catch(e) { reply('❌ Error'); }
-            }
+        const text = (msg.message.conversation || msg.message.extendedTextMessage?.text || '').trim();
+        if (!text.startsWith('.')) return;
+
+        const args = text.slice(1).trim().split(/\s+/);
+        const cmd = args.shift().toLowerCase();
+        const command = commands.get(cmd);
+
+        if (command) {
+            console.log(`⚙️ WA Executing: ${cmd}`); 
+            const reply = (t) => sock.sendMessage(msg.key.remoteJid, typeof t === 'object' ? t : { text: t });
+            try { await command.fn(reply, args); } catch(e) { reply('❌ Error'); }
         }
     });
 }
