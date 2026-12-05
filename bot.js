@@ -6,7 +6,7 @@ import express from 'express';
 const TG_TOKEN = '9000000396:AAEZlKe9OME6T6B28jfRBAcrZk9UyEkTGVo'; 
 const TG_API = `https://api.telegram.org/bot${TG_TOKEN}`;
 
-// --- TELEGRAM BOT ---
+// --- TELEGRAM BOT (Pure Text) ---
 async function startTelegram() {
     console.log('📱 Starting Telegram Bot...');
     let lastUpdateId = 0;
@@ -24,16 +24,15 @@ async function startTelegram() {
                             const args = text.slice(1).trim().split(/\s+/);
                             const cmd = args.shift().toLowerCase();
                             const command = commands.get(cmd);
+                            
                             if (command) {
+                                console.log(`⚙️ TG Executing: ${cmd}`);
                                 const reply = async (msg) => {
-                                    const body = { chat_id: chatId };
-                                    if (typeof msg === 'object' && msg.image) {
-                                        body.photo = msg.image.url; body.caption = msg.caption;
-                                        await fetch(`${TG_API}/sendPhoto`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }).catch(()=>{});
-                                    } else {
-                                        body.text = msg;
-                                        await fetch(`${TG_API}/sendMessage`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }).catch(()=>{});
-                                    }
+                                    await fetch(`${TG_API}/sendMessage`, { 
+                                        method: 'POST', 
+                                        headers: { 'Content-Type': 'application/json' }, 
+                                        body: JSON.stringify({ chat_id: chatId, text: msg }) 
+                                    }).catch(()=>{});
                                 };
                                 try { await command.fn(reply, args); } catch(e) { await reply('❌ Error: ' + e.message); }
                             }
@@ -46,7 +45,7 @@ async function startTelegram() {
     }
 }
 
-// --- WHATSAPP BOT WITH PRO TOOLS ---
+// --- WHATSAPP BOT (Heavy Debugging) ---
 async function startWhatsApp() {
     console.log('🟢 Starting WhatsApp Bot...');
     const { state, saveCreds } = await useMultiFileAuthState('auth_info');
@@ -67,41 +66,28 @@ async function startWhatsApp() {
         if (connection === 'close') {
             const code = lastDisconnect?.error?.output?.statusCode;
             console.log(`❌ WA Connection Closed. Code: ${code}`);
-            if (code !== DisconnectReason.loggedOut) {
-                console.log(`Reconnecting WA in 5s...`);
-                setTimeout(startWhatsApp, 5000); 
-            }
+            if (code !== DisconnectReason.loggedOut) setTimeout(startWhatsApp, 5000); 
         }
     });
 
-    // 👇 THE DEBUGGER AND PRO TOOLS 👇
+    // LISTEN FOR MESSAGES
     sock.ev.on('messages.upsert', async (m) => {
-        // Print EVERYTHING to Koyeb logs so we can see if WhatsApp is receiving messages
-        console.log(`🔍 WA EVENT: Type=${m.type}, Count=${m.messages.length}`);
+        console.log(`🔍 WA EVENT: Type=${m.type}, Count=${m.messages.length}`); // DEBUG
         
+        // Accept BOTH notify and append to catch missed messages
         if (m.type !== 'notify' && m.type !== 'append') return;
         
         for (const msg of m.messages) {
-            if (!msg.message) continue;
+            if (!msg.message || msg.key.fromMe) continue;
 
-            // 1. AUTO-VIEW STATUS
+            // AUTO-VIEW STATUS
             if (msg.key.remoteJid === 'status@broadcast') {
-                console.log('👁️ Auto-Viewing Status...');
-                await sock.readMessages([msg.key]);
+                await sock.readMessages([msg.key]).catch(()=>{});
                 continue;
             }
 
-            // 2. AUTO-REACT (Reacts with a fire emoji to every text)
-            if (msg.message.conversation || msg.message.extendedTextMessage) {
-                await sock.sendMessage(msg.key.remoteJid, { 
-                    react: { text: '🔥', key: msg.key } 
-                }).catch(()=>{});
-            }
-
-            // 3. COMMAND HANDLING
-            if (msg.key.fromMe) continue;
             const text = (msg.message.conversation || msg.message.extendedTextMessage?.text || '').trim();
-            console.log(`📩 WA Text Received: "${text}"`);
+            console.log(`📩 WA Received: "${text}"`); // DEBUG
 
             if (text.startsWith('.')) {
                 const args = text.slice(1).trim().split(/\s+/);
@@ -118,7 +104,7 @@ async function startWhatsApp() {
     });
 }
 
-// --- WEB DASHBOARD (Keeps Koyeb Awake) ---
+// --- WEB SERVER ---
 const app = express();
 app.get('/', (req, res) => { res.send('✅ DRIZZLER IS ALIVE'); });
 const PORT = process.env.PORT || 3000;
