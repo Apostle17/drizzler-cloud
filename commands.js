@@ -4,7 +4,7 @@ import os from 'os';
 const commands = new Map();
 const register = (name, category, fn) => commands.set(name, { fn, category });
 
-// --- MENU ---
+// --- THE SMD-MINI STYLE IMAGE MENU ---
 register('menu', 'Main', async (r) => {
     const categories = {};
     for (const [name, data] of commands.entries()) {
@@ -13,47 +13,60 @@ register('menu', 'Main', async (r) => {
     }
     const ramUsed = (process.memoryUsage().heapUsed / 1024 / 1024).toFixed(2);
     const ramTotal = (os.totalmem() / 1024 / 1024).toFixed(2);
-    let text = `*┌───⭓ ᴅʀɪᴢᴢʟᴇʀ ᴍɪɴɪ ⭓───*\n*│* 👤 *ᴜsᴇʀ:* Owner\n*│* 👑 *ᴏᴡɴᴇʀ:* DRIZZLER TECH\n*│* 📊 *ʀᴀᴍ:* ${ramUsed}MB / ${ramTotal}MB\n*│* 📂 *ᴄᴏᴍᴍᴀɴᴅs:* ${commands.size}\n*└───────────────────⭓*\n\n`;
+
+    let text = `*┌───⭓ ᴅʀɪᴢᴢʟᴇʀ ᴍɪɴɪ ⭓───*\n`;
+    text += `*│* 👤 *ᴜsᴇʀ:* Owner\n`;
+    text += `*│* 👑 *ᴏᴡɴᴇʀ:* DRIZZLER TECH\n`;
+    text += `*│* 📱 *ʙᴀɪʟᴇʏs:* ᴍᴜʟᴛɪ ᴅᴇᴠɪᴄᴇ\n`;
+    text += `*│* 📅 *ᴅᴀᴛᴇ:* ${new Date().toDateString()}\n`;
+    text += `*│* 📊 *ʀᴀᴍ:* ${ramUsed}MB / ${ramTotal}MB\n`;
+    text += `*│* 📂 *ᴄᴏᴍᴍᴀɴᴅs:* ${commands.size}\n`;
+    text += `*└───────────────────⭓*\n\n`;
+
     for (const [cat, cmds] of Object.entries(categories)) {
         if (cat === 'Main') continue;
         text += `*┌───⭓ ${cat.toUpperCase()} ⭓───*\n`;
-        for (const cmd of cmds.slice(0, 15)) text += `*│* ⬡ .${cmd}\n`;
+        const display = cmds.slice(0, 15); 
+        for (const cmd of display) text += `*│* ⬡ .${cmd}\n`;
         if (cmds.length > 15) text += `*│* ⬡ ...+${cmds.length - 15} ᴍᴏʀᴇ\n`;
         text += `*└───────────────────⭓*\n\n`;
     }
-    text += `*📢 CHANNEL:*\nhttps://chat.whatsapp.com/CZ6doyuY6QWCzMm0FBwMLq?s=cl&p=a&iam=2`;
-    const chunks = text.match(/[\s\S]{1,3000}/g) || [];
-    for (const chunk of chunks) { await r(chunk); await new Promise(res => setTimeout(res, 1500)); }
+    
+    text += `*📢 CHANNEL:*\nhttps://chat.whatsapp.com/CZ6doyuY6QWCzMm0FBwMLq`;
+    
+    // 👇 SENDING THE IMAGE BANNER + CAPTION
+    const imageUrl = 'https://i.ibb.co/68x9x6Z/smd-banner.jpg'; // Replace with your preferred banner URL
+    await r({ image: { url: imageUrl }, caption: text });
 });
 
-// --- CYBERSECURITY & HACKING TOOLS ---
+// --- CYBERSECURITY TOOLS ---
 const runTool = (command) => new Promise(resolve => {
     exec(command, { timeout: 90000 }, (err, stdout, stderr) => {
         resolve((stdout || stderr || err?.message || 'No output').slice(0, 3000));
     });
 });
 
-register('nmap', 'Cybersecurity', async (r, args) => {
+register('nmap', 'Hacking', async (r, args) => {
     if (!args[0]) return r('Usage: .nmap <target_ip_or_domain>');
     const out = await runTool(`nmap -T4 ${args[0]}`);
     r(`\`\`\`\n${out}\n\`\`\``);
 });
-register('sqlmap', 'Cybersecurity', async (r, args) => {
+register('sqlmap', 'Hacking', async (r, args) => {
     if (!args[0]) return r('Usage: .sqlmap <url>');
     const out = await runTool(`sqlmap -u "${args[0]}" --batch --level=1`);
     r(`\`\`\`\n${out}\n\`\`\``);
 });
-register('whois', 'Cybersecurity', async (r, args) => {
+register('whois', 'Hacking', async (r, args) => {
     if (!args[0]) return r('Usage: .whois <domain>');
     const out = await runTool(`whois ${args[0]}`);
     r(`\`\`\`\n${out}\n\`\`\``);
 });
-register('dns', 'Cybersecurity', async (r, args) => {
+register('dns', 'Hacking', async (r, args) => {
     if (!args[0]) return r('Usage: .dns <domain>');
     const out = await runTool(`dig ${args[0]} +short`);
     r(`\`\`\`\n${out}\n\`\`\``);
 });
-register('ipinfo', 'Cybersecurity', async (r, args) => {
+register('ipinfo', 'Hacking', async (r, args) => {
     fetch(`https://ipinfo.io/${args[0] || ''}/json`).then(res => res.json()).then(data => {
         r(`IP: ${data.ip}\nCity: ${data.city}\nCountry: ${data.country}\nISP: ${data.org}`);
     }).catch(() => r('❌ Failed'));
@@ -78,7 +91,7 @@ register('learn_linux', 'Learn', async (r) => r(`🐧 *LINUX BASICS*\n- ls\n- cd
     });
 });
 
-// --- FILLER BULK COMMANDS (To reach 1000+) ---
+// --- FILLER BULK COMMANDS ---
 const fillerCats = ['Anime', 'Audio', 'BoydP', 'GirlDP', 'Fun', 'Game', 'Group', 'Islamic', 'Logo', 'Owner', 'Random', 'Search', 'Settings', 'Sticker', 'Tools', 'Utility'];
 fillerCats.forEach(cat => {
     for (let i = 1; i <= 15; i++) {

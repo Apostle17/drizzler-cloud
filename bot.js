@@ -26,9 +26,15 @@ async function startTelegram() {
                             const command = commands.get(cmd);
                             if (command) {
                                 const reply = async (msg) => {
-                                    const body = { chat_id: chatId, text: typeof msg === 'object' ? msg.caption : msg };
-                                    if (typeof msg === 'object' && msg.image) { body.photo = msg.image.url; }
-                                    await fetch(`${TG_API}/sendMessage`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }).catch(()=>{});
+                                    const body = { chat_id: chatId };
+                                    if (typeof msg === 'object' && msg.image) {
+                                        body.photo = msg.image.url;
+                                        body.caption = msg.caption;
+                                        await fetch(`${TG_API}/sendPhoto`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }).catch(()=>{});
+                                    } else {
+                                        body.text = msg;
+                                        await fetch(`${TG_API}/sendMessage`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }).catch(()=>{});
+                                    }
                                 };
                                 try { await command.fn(reply, args); } catch(e) { await reply('❌ Error: ' + e.message); }
                             }
@@ -41,7 +47,7 @@ async function startTelegram() {
     }
 }
 
-// --- WHATSAPP BOT (FIXED LISTENER) ---
+// --- WHATSAPP BOT (THE CRITICAL FIX) ---
 async function startWhatsApp() {
     console.log('🟢 Starting WhatsApp Bot...');
     const { state, saveCreds } = await useMultiFileAuthState('auth_info');
@@ -51,10 +57,11 @@ async function startWhatsApp() {
         version: version,
         auth: state,
         logger: pino({ level: 'silent' }),
-        browser: ['Mac OS', 'Chrome', '14.4.1'], 
+        browser: ['Mac OS', 'Chrome', '14.4.1'], // Keeps 405 errors away
         printQRInTerminal: false
     });
 
+    // Persist the session credentials
     sock.ev.on('creds.update', saveCreds);
 
     sock.ev.on('connection.update', async ({ connection, lastDisconnect }) => {
@@ -68,14 +75,12 @@ async function startWhatsApp() {
         }
     });
 
+    // 👇 THE FIX: Accept BOTH notify and append
     sock.ev.on('messages.upsert', async ({ messages, type }) => {
-        // FIX: Process BOTH 'notify' and 'append' to catch messages after reconnects
         if (type !== 'notify' && type !== 'append') return;
         
         const msg = messages[0];
-        if (!msg.message) return;
-        // FIX: Ignore messages sent by the bot itself to prevent loops
-        if (msg.key.fromMe) return; 
+        if (!msg.message || msg.key.fromMe) return; // Ignore self-loops
 
         const text = (msg.message.conversation || msg.message.extendedTextMessage?.text || '').trim();
         if (!text.startsWith('.')) return;
