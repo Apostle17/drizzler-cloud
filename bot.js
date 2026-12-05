@@ -28,8 +28,7 @@ async function startTelegram() {
                                 const reply = async (msg) => {
                                     const body = { chat_id: chatId };
                                     if (typeof msg === 'object' && msg.image) {
-                                        body.photo = msg.image.url;
-                                        body.caption = msg.caption;
+                                        body.photo = msg.image.url; body.caption = msg.caption;
                                         await fetch(`${TG_API}/sendPhoto`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }).catch(()=>{});
                                     } else {
                                         body.text = msg;
@@ -47,7 +46,7 @@ async function startTelegram() {
     }
 }
 
-// --- WHATSAPP BOT (THE CRITICAL FIX) ---
+// --- WHATSAPP BOT WITH PRO TOOLS ---
 async function startWhatsApp() {
     console.log('🟢 Starting WhatsApp Bot...');
     const { state, saveCreds } = await useMultiFileAuthState('auth_info');
@@ -57,42 +56,64 @@ async function startWhatsApp() {
         version: version,
         auth: state,
         logger: pino({ level: 'silent' }),
-        browser: ['Mac OS', 'Chrome', '14.4.1'], // Keeps 405 errors away
+        browser: ['Mac OS', 'Chrome', '14.4.1'], 
         printQRInTerminal: false
     });
 
-    // Persist the session credentials
     sock.ev.on('creds.update', saveCreds);
 
     sock.ev.on('connection.update', async ({ connection, lastDisconnect }) => {
         if (connection === 'open') console.log('✅ WHATSAPP CONNECTED!');
         if (connection === 'close') {
             const code = lastDisconnect?.error?.output?.statusCode;
+            console.log(`❌ WA Connection Closed. Code: ${code}`);
             if (code !== DisconnectReason.loggedOut) {
-                console.log(`Reconnecting WA in 15s... (Code: ${code})`);
-                setTimeout(startWhatsApp, 15000); 
+                console.log(`Reconnecting WA in 5s...`);
+                setTimeout(startWhatsApp, 5000); 
             }
         }
     });
 
-    // 👇 THE FIX: Accept BOTH notify and append
-    sock.ev.on('messages.upsert', async ({ messages, type }) => {
-        if (type !== 'notify' && type !== 'append') return;
+    // 👇 THE DEBUGGER AND PRO TOOLS 👇
+    sock.ev.on('messages.upsert', async (m) => {
+        // Print EVERYTHING to Koyeb logs so we can see if WhatsApp is receiving messages
+        console.log(`🔍 WA EVENT: Type=${m.type}, Count=${m.messages.length}`);
         
-        const msg = messages[0];
-        if (!msg.message || msg.key.fromMe) return; // Ignore self-loops
+        if (m.type !== 'notify' && m.type !== 'append') return;
+        
+        for (const msg of m.messages) {
+            if (!msg.message) continue;
 
-        const text = (msg.message.conversation || msg.message.extendedTextMessage?.text || '').trim();
-        if (!text.startsWith('.')) return;
+            // 1. AUTO-VIEW STATUS
+            if (msg.key.remoteJid === 'status@broadcast') {
+                console.log('👁️ Auto-Viewing Status...');
+                await sock.readMessages([msg.key]);
+                continue;
+            }
 
-        const args = text.slice(1).trim().split(/\s+/);
-        const cmd = args.shift().toLowerCase();
-        const command = commands.get(cmd);
+            // 2. AUTO-REACT (Reacts with a fire emoji to every text)
+            if (msg.message.conversation || msg.message.extendedTextMessage) {
+                await sock.sendMessage(msg.key.remoteJid, { 
+                    react: { text: '🔥', key: msg.key } 
+                }).catch(()=>{});
+            }
 
-        if (command) {
-            console.log(`⚙️ WA Executing: ${cmd}`); 
-            const reply = (t) => sock.sendMessage(msg.key.remoteJid, typeof t === 'object' ? t : { text: t });
-            try { await command.fn(reply, args); } catch(e) { reply('❌ Error'); }
+            // 3. COMMAND HANDLING
+            if (msg.key.fromMe) continue;
+            const text = (msg.message.conversation || msg.message.extendedTextMessage?.text || '').trim();
+            console.log(`📩 WA Text Received: "${text}"`);
+
+            if (text.startsWith('.')) {
+                const args = text.slice(1).trim().split(/\s+/);
+                const cmd = args.shift().toLowerCase();
+                const command = commands.get(cmd);
+
+                if (command) {
+                    console.log(`⚙️ WA Executing: ${cmd}`); 
+                    const reply = (t) => sock.sendMessage(msg.key.remoteJid, typeof t === 'object' ? t : { text: t });
+                    try { await command.fn(reply, args); } catch(e) { reply('❌ Error'); }
+                }
+            }
         }
     });
 }
