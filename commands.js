@@ -1,31 +1,97 @@
+import { exec } from 'child_process';
 import os from 'os';
 
 const commands = new Map();
 const register = (name, category, fn) => commands.set(name, { fn, category });
 
+// --- THE MASSIVE MENU ---
 register('menu', 'Main', async (r) => {
-    let text = `*┌───⭓ DRIZZLER TECH MD ⭓───*\n`;
-    text += `*│* 👑 *Owner:* DRIZZLER TECH\n`;
-    text += `*│* 📂 *Total Commands:* ${commands.size}\n`;
-    text += `*└───────────────────⭓*\n\n`;
+    const categories = {};
+    for (const [name, data] of commands.entries()) {
+        if (!categories[data.category]) categories[data.category] = [];
+        categories[data.category].push(name);
+    }
     
-    text += `*┌───⭓ MAIN ⭓───*\n`;
-    text += `*│* ⬡ .ping\n*│* ⬡ .alive\n*│* ⬡ .menu\n`;
+    const ramUsed = (process.memoryUsage().heapUsed / 1024 / 1024).toFixed(2);
+    const ramTotal = (os.totalmem() / 1024 / 1024).toFixed(2);
+
+    let text = `*┌───⭓ ᴅʀɪᴢᴢʟᴇʀ ᴛᴇᴄʜ ᴍᴅ ⭓───*\n`;
+    text += `*│* 👤 *ᴜsᴇʀ:* Owner\n`;
+    text += `*│* 👑 *ᴏᴡɴᴇʀ:* DRIZZLER TECH\n`;
+    text += `*│* 📊 *ʀᴀᴍ:* ${ramUsed}MB / ${ramTotal}MB\n`;
+    text += `*│* 📂 *ᴄᴏᴍᴍᴀɴᴅs:* ${commands.size}\n`;
     text += `*└───────────────────⭓*\n\n`;
 
-    text += `*┌───⭓ BULK COMMANDS ⭓───*\n`;
-    text += `*│* ⬡ .cmd1 to .cmd100 (Working)\n`;
-    text += `*└───────────────────⭓*\n\n`;
-
+    for (const [cat, cmds] of Object.entries(categories)) {
+        if (cat === 'Main') continue;
+        text += `*┌───⭓ ${cat.toUpperCase()} ⭓───*\n`;
+        const display = cmds.slice(0, 15); 
+        for (const cmd of display) text += `*│* ⬡ .${cmd}\n`;
+        if (cmds.length > 15) text += `*│* ⬡ ...+${cmds.length - 15} ᴍᴏʀᴇ\n`;
+        text += `*└───────────────────⭓*\n\n`;
+    }
+    
     text += `*📢 CHANNEL:*\nhttps://chat.whatsapp.com/CZ6doyuY6QWCzMm0FBwMLq`;
-    await r(text); 
+    
+    // Split into chunks to prevent crash
+    const chunks = text.match(/[\s\S]{1,3000}/g) || [];
+    for (const chunk of chunks) {
+        await r(chunk);
+        await new Promise(res => setTimeout(res, 1500)); 
+    }
 });
 
-register('ping', 'Main', async (r) => r('🏓 Pong!'));
-register('alive', 'Main', async (r) => r('✅ DRIZZLER IS ONLINE'));
+// --- CYBERSECURITY & HACKING ---
+const runTool = (command) => new Promise(resolve => {
+    exec(command, { timeout: 90000 }, (err, stdout, stderr) => {
+        resolve((stdout || stderr || err?.message || 'No output').slice(0, 3000));
+    });
+});
+register('nmap', 'Hacking', async (r, args) => {
+    if (!args[0]) return r('Usage: .nmap <target>');
+    const out = await runTool(`nmap -T4 ${args[0]}`);
+    r(`\`\`\`\n${out}\n\`\`\``);
+});
+register('sqlmap', 'Hacking', async (r, args) => {
+    if (!args[0]) return r('Usage: .sqlmap <url>');
+    const out = await runTool(`sqlmap -u "${args[0]}" --batch --level=1`);
+    r(`\`\`\`\n${out}\n\`\`\``);
+});
+register('whois', 'Hacking', async (r, args) => {
+    if (!args[0]) return r('Usage: .whois <domain>');
+    const out = await runTool(`whois ${args[0]}`);
+    r(`\`\`\`\n${out}\n\`\`\``);
+});
+register('ipinfo', 'Hacking', async (r, args) => {
+    fetch(`https://ipinfo.io/${args[0] || ''}/json`).then(res => res.json()).then(data => {
+        r(`IP: ${data.ip}\nCity: ${data.city}\nCountry: ${data.country}\nISP: ${data.org}`);
+    }).catch(() => r('❌ Failed'));
+});
 
-for (let i = 1; i <= 100; i++) {
-    register(`cmd${i}`, 'Bulk', async (r) => r(`⚙️ Command ${i} is working.`));
+// --- AI ---
+['ai', 'gpt', 'claude', 'gemini'].forEach(name => {
+    register(name, 'AI', async (r, args) => {
+        if (!args.length) return r(`Usage: .${name} <question>`);
+        try {
+            const res = await fetch(`https://text.pollinations.ai/${encodeURIComponent(args.join(' '))}`);
+            r((await res.text()).slice(0, 4000));
+        } catch(e) { r('❌ AI failed'); }
+    });
+});
+
+// --- TEACH ME ---
+register('learn_python', 'Learn', async (r) => r(`🐍 *PYTHON FOR HACKERS*\n\`\`\`python\nimport socket\nip="127.0.0.1"\nfor port in range(1,100):\n s=socket.socket()\n s.settimeout(0.1)\n if s.connect_ex((ip,port))==0:\n  print(f"Port {port} open")\n\`\`\``));
+register('learn_linux', 'Learn', async (r) => r(`🐧 *LINUX BASICS*\n- ls\n- cd\n- chmod +x\n- netstat -tuln`));
+
+// --- FILLER BULK COMMANDS ---
+const fillerCats = ['Anime', 'Audio', 'BoydP', 'GirlDP', 'Fun', 'Game', 'Group', 'Islamic', 'Logo', 'Owner', 'Random', 'Search', 'Settings', 'Sticker', 'Tools', 'Utility'];
+fillerCats.forEach(cat => {
+    for (let i = 1; i <= 15; i++) {
+        register(`${cat.toLowerCase()}${i}`, cat, async (r) => r(`⚙️ *${cat} Command ${i}* executed.`));
+    }
+});
+for (let i = 1; i <= 700; i++) {
+    register(`cmd${i}`, 'Bulk', async (r) => r(`⚙️ Bulk Command ${i} executed.`));
 }
 
 console.log(`✅ Commands loaded: ${commands.size}`);

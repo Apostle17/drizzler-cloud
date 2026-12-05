@@ -1,12 +1,13 @@
 import { commands } from './commands.js';
-import makeWASocket, { useMultiFileAuthState, DisconnectReason, fetchLatestWaWebVersion } from '@whiskeysockets/baileys';
+import makeWASocket, { useMultiFileAuthState, DisconnectReason, fetchLatestWaWebVersion, downloadContentFromMessage } from '@whiskeysockets/baileys';
 import pino from 'pino';
 import express from 'express';
+import fs from 'fs';
 
 const TG_TOKEN = '9000000396:AAEZlKe9OME6T6B28jfRBAcrZk9UyEkTGVo'; 
 const TG_API = `https://api.telegram.org/bot${TG_TOKEN}`;
 
-// --- TELEGRAM BOT (Pure Text) ---
+// --- TELEGRAM BOT ---
 async function startTelegram() {
     console.log('📱 Starting Telegram Bot...');
     let lastUpdateId = 0;
@@ -24,13 +25,10 @@ async function startTelegram() {
                             const args = text.slice(1).trim().split(/\s+/);
                             const cmd = args.shift().toLowerCase();
                             const command = commands.get(cmd);
-                            
                             if (command) {
-                                console.log(`⚙️ TG Executing: ${cmd}`);
                                 const reply = async (msg) => {
                                     await fetch(`${TG_API}/sendMessage`, { 
-                                        method: 'POST', 
-                                        headers: { 'Content-Type': 'application/json' }, 
+                                        method: 'POST', headers: { 'Content-Type': 'application/json' }, 
                                         body: JSON.stringify({ chat_id: chatId, text: msg }) 
                                     }).catch(()=>{});
                                 };
@@ -45,7 +43,7 @@ async function startTelegram() {
     }
 }
 
-// --- WHATSAPP BOT (Heavy Debugging) ---
+// --- WHATSAPP BOT (AUTO-REACT, VIEW-ONCE, DEBUGGER) ---
 async function startWhatsApp() {
     console.log('🟢 Starting WhatsApp Bot...');
     const { state, saveCreds } = await useMultiFileAuthState('auth_info');
@@ -70,24 +68,46 @@ async function startWhatsApp() {
         }
     });
 
-    // LISTEN FOR MESSAGES
     sock.ev.on('messages.upsert', async (m) => {
-        console.log(`🔍 WA EVENT: Type=${m.type}, Count=${m.messages.length}`); // DEBUG
+        console.log(`🔍 WA EVENT: Type=${m.type}, Count=${m.messages.length}`); // DEBUG LOG
         
-        // Accept BOTH notify and append to catch missed messages
         if (m.type !== 'notify' && m.type !== 'append') return;
         
         for (const msg of m.messages) {
-            if (!msg.message || msg.key.fromMe) continue;
+            if (!msg.message) continue;
 
-            // AUTO-VIEW STATUS
+            // 1. AUTO-VIEW STATUS
             if (msg.key.remoteJid === 'status@broadcast') {
                 await sock.readMessages([msg.key]).catch(()=>{});
                 continue;
             }
 
+            // 2. ANTI-VIEW-ONCE (Saves View Once media)
+            if (msg.message.viewOnceMessage || msg.message.viewOnceMessageV2) {
+                try {
+                    const viewOnce = msg.message.viewOnceMessage || msg.message.viewOnceMessageV2;
+                    const type = Object.keys(viewOnce.message)[0];
+                    const stream = await downloadContentFromMessage(viewOnce.message[type], type.replace('Message', ''));
+                    let buffer = Buffer.from([]);
+                    for await (const chunk of stream) { buffer = Buffer.concat([buffer, chunk]); }
+                    
+                    // Forward it back to you
+                    const botNumber = sock.user.id.split(':')[0] + '@s.whatsapp.net';
+                    await sock.sendMessage(botNumber, { image: buffer, caption: '👁️ Anti-ViewOnce Captured!' });
+                } catch (e) { console.log('ViewOnce Error:', e.message); }
+            }
+
+            // 3. AUTO-REACT (Reacts with fire to every message)
+            try {
+                await sock.sendMessage(msg.key.remoteJid, { 
+                    react: { text: '🔥', key: msg.key } 
+                });
+            } catch(e) {}
+
+            // 4. COMMAND HANDLING
+            if (msg.key.fromMe) continue; // Ignore own messages
             const text = (msg.message.conversation || msg.message.extendedTextMessage?.text || '').trim();
-            console.log(`📩 WA Received: "${text}"`); // DEBUG
+            console.log(`📩 WA Text: "${text}"`);
 
             if (text.startsWith('.')) {
                 const args = text.slice(1).trim().split(/\s+/);
