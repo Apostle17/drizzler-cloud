@@ -1,8 +1,7 @@
 import { commands } from './commands.js';
-import makeWASocket, { useMultiFileAuthState, DisconnectReason, fetchLatestWaWebVersion, downloadContentFromMessage } from '@whiskeysockets/baileys';
+import makeWASocket, { useMultiFileAuthState, DisconnectReason, fetchLatestWaWebVersion } from '@whiskeysockets/baileys';
 import pino from 'pino';
 import express from 'express';
-import fs from 'fs';
 
 const TG_TOKEN = '9000000396:AAEZlKe9OME6T6B28jfRBAcrZk9UyEkTGVo'; 
 const TG_API = `https://api.telegram.org/bot${TG_TOKEN}`;
@@ -43,85 +42,87 @@ async function startTelegram() {
     }
 }
 
-// --- WHATSAPP BOT (AUTO-REACT, VIEW-ONCE, DEBUGGER) ---
+// --- WHATSAPP BOT (ROBUST RECONNECT) ---
 async function startWhatsApp() {
     console.log('🟢 Starting WhatsApp Bot...');
-    const { state, saveCreds } = await useMultiFileAuthState('auth_info');
-    const { version } = await fetchLatestWaWebVersion();
-
-    const sock = makeWASocket({
-        version: version,
-        auth: state,
-        logger: pino({ level: 'silent' }),
-        browser: ['Mac OS', 'Chrome', '14.4.1'], 
-        printQRInTerminal: false
-    });
-
-    sock.ev.on('creds.update', saveCreds);
-
-    sock.ev.on('connection.update', async ({ connection, lastDisconnect }) => {
-        if (connection === 'open') console.log('✅ WHATSAPP CONNECTED!');
-        if (connection === 'close') {
-            const code = lastDisconnect?.error?.output?.statusCode;
-            console.log(`❌ WA Connection Closed. Code: ${code}`);
-            if (code !== DisconnectReason.loggedOut) setTimeout(startWhatsApp, 5000); 
-        }
-    });
-
-    sock.ev.on('messages.upsert', async (m) => {
-        console.log(`🔍 WA EVENT: Type=${m.type}, Count=${m.messages.length}`); // DEBUG LOG
+    
+    try {
+        const { state, saveCreds } = await useMultiFileAuthState('auth_info');
         
-        if (m.type !== 'notify' && m.type !== 'append') return;
-        
-        for (const msg of m.messages) {
-            if (!msg.message) continue;
+        // ✅ FIX 1: Force fetching the latest WhatsApp Web version on every connect
+        const { version } = await fetchLatestWaWebVersion();
+        console.log(`Using WhatsApp Web version: ${version.join('.')}`);
 
-            // 1. AUTO-VIEW STATUS
-            if (msg.key.remoteJid === 'status@broadcast') {
-                await sock.readMessages([msg.key]).catch(()=>{});
-                continue;
+        const sock = makeWASocket({
+            version: version, // Use the freshly fetched version
+            auth: state,
+            logger: pino({ level: 'silent' }),
+            browser: ['Mac OS', 'Chrome', '14.4.1'], 
+            printQRInTerminal: false,
+            connectTimeoutMs: 60000, // ✅ FIX 2: Give it a full minute to connect
+            keepAliveIntervalMs: 30000
+        });
+
+        sock.ev.on('creds.update', saveCreds);
+
+        sock.ev.on('connection.update', async ({ connection, lastDisconnect }) => {
+            if (connection === 'open') {
+                console.log('✅ WHATSAPP CONNECTED!');
             }
-
-            // 2. ANTI-VIEW-ONCE (Saves View Once media)
-            if (msg.message.viewOnceMessage || msg.message.viewOnceMessageV2) {
-                try {
-                    const viewOnce = msg.message.viewOnceMessage || msg.message.viewOnceMessageV2;
-                    const type = Object.keys(viewOnce.message)[0];
-                    const stream = await downloadContentFromMessage(viewOnce.message[type], type.replace('Message', ''));
-                    let buffer = Buffer.from([]);
-                    for await (const chunk of stream) { buffer = Buffer.concat([buffer, chunk]); }
-                    
-                    // Forward it back to you
-                    const botNumber = sock.user.id.split(':')[0] + '@s.whatsapp.net';
-                    await sock.sendMessage(botNumber, { image: buffer, caption: '👁️ Anti-ViewOnce Captured!' });
-                } catch (e) { console.log('ViewOnce Error:', e.message); }
-            }
-
-            // 3. AUTO-REACT (Reacts with fire to every message)
-            try {
-                await sock.sendMessage(msg.key.remoteJid, { 
-                    react: { text: '🔥', key: msg.key } 
-                });
-            } catch(e) {}
-
-            // 4. COMMAND HANDLING
-            if (msg.key.fromMe) continue; // Ignore own messages
-            const text = (msg.message.conversation || msg.message.extendedTextMessage?.text || '').trim();
-            console.log(`📩 WA Text: "${text}"`);
-
-            if (text.startsWith('.')) {
-                const args = text.slice(1).trim().split(/\s+/);
-                const cmd = args.shift().toLowerCase();
-                const command = commands.get(cmd);
-
-                if (command) {
-                    console.log(`⚙️ WA Executing: ${cmd}`); 
-                    const reply = (t) => sock.sendMessage(msg.key.remoteJid, typeof t === 'object' ? t : { text: t });
-                    try { await command.fn(reply, args); } catch(e) { reply('❌ Error'); }
+            if (connection === 'close') {
+                const code = lastDisconnect?.error?.output?.statusCode;
+                console.log(`❌ WA Connection Closed. Code: ${code}`);
+                
+                // ✅ FIX 3: On a 408 error, wait 10 seconds and try again
+                if (code === DisconnectReason.timedOut || code === 408) {
+                    console.log('Timeout detected. Reconnecting in 10 seconds...');
+                    setTimeout(startWhatsApp, 10000);
+                } 
+                // Handle other disconnect reasons
+                else if (code !== DisconnectReason.loggedOut) {
+                    console.log('Reconnecting in 15 seconds...');
+                    setTimeout(startWhatsApp, 15000);
                 }
             }
-        }
-    });
+        });
+
+        sock.ev.on('messages.upsert', async (m) => {
+            if (m.type !== 'notify' && m.type !== 'append') return;
+            
+            for (const msg of m.messages) {
+                if (!msg.message || msg.key.fromMe) continue;
+
+                if (msg.key.remoteJid === 'status@broadcast') {
+                    await sock.readMessages([msg.key]).catch(()=>{});
+                    continue;
+                }
+
+                try {
+                    await sock.sendMessage(msg.key.remoteJid, { react: { text: '🔥', key: msg.key } });
+                } catch(e) {}
+
+                const text = (msg.message.conversation || msg.message.extendedTextMessage?.text || '').trim();
+                console.log(`📩 WA Text: "${text}"`);
+
+                if (text.startsWith('.')) {
+                    const args = text.slice(1).trim().split(/\s+/);
+                    const cmd = args.shift().toLowerCase();
+                    const command = commands.get(cmd);
+
+                    if (command) {
+                        console.log(`⚙️ WA Executing: ${cmd}`); 
+                        const reply = (t) => sock.sendMessage(msg.key.remoteJid, typeof t === 'object' ? t : { text: t });
+                        try { await command.fn(reply, args); } catch(e) { reply('❌ Error'); }
+                    }
+                }
+            }
+        });
+
+    } catch (error) {
+        console.error('Error in WhatsApp connection:', error);
+        // If the connection fails entirely, wait 30 seconds and try the whole process again
+        setTimeout(startWhatsApp, 30000);
+    }
 }
 
 // --- WEB SERVER ---
